@@ -16,6 +16,7 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 *.apk
+!zPrep.apk
 *.aab
 android/
 ios/
