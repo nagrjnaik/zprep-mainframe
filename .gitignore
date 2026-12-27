@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Expo
+.expo/
+.expo-check/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native & builds
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.apk
+*.aab
+android/
+ios/
+
+# Secrets & local data
+.env
+.env.*
+google-services.json
+GoogleService-Info.plist
+*backup.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log

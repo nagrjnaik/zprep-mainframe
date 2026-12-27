@@ -1,0 +1,832 @@
+================================================================================
+COMPLETE MAINFRAME SYLLABUS & DEEP STUDY NOTES (100% COVERAGE)
+Modules: JCL | COBOL | DB2 | IBM MQ | APIs | CA 7 | ENDEVOR | CONTROL-M | CHANGEMAN
+================================================================================
+
+--------------------------------------------------------------------------------
+MODULE 1: JCL (JOB CONTROL LANGUAGE) — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. z/OS Batch & JES Architecture
+   - Batch jobs execute under Job Entry Subsystem (JES2 or JES3).
+   - Phases of a job lifecycle: Input (reader/converter) -> Conversion -> Execution
+     -> Output -> Hardcopy -> Purge.
+   - Spool manages SYSIN (input streams) and SYSOUT (job log, JCL messages,
+     system messages, application output), viewed via SDSF.
+
+2. Coding Rules & Statement Types
+   - 80-character card-image records:
+     * Cols 1-2: `//` for JCL statement, `/*` for delimiter (with `SYSIN *`),
+       `//*` for comment.
+     * Cols 1-71: Statement field; Cols 72-80: Sequence/identification area (ignored
+       by JCL interpreter).
+   - Continuation rules:
+     * Break after a comma in cols 1-71, put `//` in cols 1-2, at least one
+       blank (typically up to col 16), and continue parameters.
+     * For long character strings/DSNs/PARMs, end before col 71 or use
+       continuation rules specific to the parameter.
+   - Naming conventions:
+     * Jobname / Stepname / Procstepname: 1-8 alphanumeric or national (`@`, `#`,
+       `$`) characters; first character must be alphabetic or national.
+     * Dataset name (DSN): Up to 44 characters split by dots (`.` qualifiers);
+       each qualifier is 1-8 characters starting with alphabetic or national.
+
+3. JOB Statement Parameters
+   - Positional: `//MYJOB JOB (ACCT,DEPT),'PROGRAMMER',`
+   - Keyword:
+     * `CLASS=A`: Job class (batch queue/initiator routing).
+     * `MSGCLASS=X`: Default SYSOUT class for system/JES messages.
+     * `MSGLEVEL=(1,1)`: First value controls JCL statements (0=only JOB,
+       1=all JCL + PROCs, 2=only JCL); second controls allocation/termination
+       messages (0=none, 1=all).
+     * `NOTIFY=&SYSUID`: Sends completion message to user ID on terminal.
+     * `TIME=(mm,ss)` or `TIME=NOLIMIT` / `TIME=MAXIMUM`: CPU time limit per job
+       or step.
+     * `REGION=0M` or `REGION=64M`: Virtual memory allocation below/above the 16MB
+       line / above the bar.
+     * `COND=((code,op),...)`: Job-level condition test across steps.
+
+4. EXEC Statement Parameters
+   - Executing a program: `//STEP01 EXEC PGM=IEFBR14`
+   - Executing a procedure: `//STEP02 EXEC PROC=MYPROC` or `//STEP02 EXEC MYPROC`
+   - Keyword parameters:
+     * `PARM='...'` (classic up to 100 chars; `PARMDD=ddname` for longer strings).
+     * `COND=(code,op)`: Tests if `(code op previous_step_RC)` is TRUE; if
+       TRUE, the current step is BYPASSED. Operators: `GT`, `GE`, `LT`, `LE`,
+       `EQ`, `NE`.
+     * `REGION=...`, `TIME=...`, `ACCT=...`.
+   - `IF / THEN / ELSE / ENDIF` constructs:
+     * Relational (`RC = 0`, `ABEND`, `¬ABEND`, `RUN`), logical (`AND`, `OR`,
+       `NOT`), nested blocks—clearer and more expressive than `COND=`.
+
+5. DD Statement & Dataset Allocation
+   - `DSN=` / `DSNAME=`: Permanent dataset name, temporary dataset `&&TEMPDSN`
+     (system generates unique name, deleted at end of job unless passed/kept),
+     or GDG relative name `PROD.CUST.G0001V00` / `PROD.CUST(+1)` / `PROD.CUST(0)`
+     / `PROD.CUST(-1)`.
+   - `DISP=(status,normal-disp,abnormal-disp)`:
+     * Status: `NEW` (must be created), `OLD` (exclusive existing), `SHR`
+       (shared read existing), `MOD` (append if exists, else allocate new).
+     * Normal / Abnormal dispositions: `CATLG`, `UNCATLG`, `KEEP`, `DELETE`,
+       `PASS` (pass within job to later steps; normal disp only).
+   - `SPACE=(unit,(primary,secondary,directory),RLSE,CONTIG,ROUND)`:
+     * Units: `TRK` (tracks), `CYL` (cylinders), or block size in bytes.
+     * Directory blocks: Needed for PDS (partitioned dataset); `0` or omitted
+       for sequential/PDSE.
+     * `RLSE`: Releases unused allocated space when dataset closes.
+   - `DCB=(RECFM=...,LRECL=...,BLKSIZE=...,DSORG=...)`:
+     * `RECFM`: `F` (fixed), `FB` (fixed blocked), `V` (variable, includes 4-byte
+       RDW), `VB` (variable blocked), `U` (undefined), plus `A` (ASA ANSI
+       carriage control) or `M` (machine control).
+     * `LRECL`: Logical record length (for VB, max record length including 4-byte
+       RDW).
+     * `BLKSIZE`: Physical block size (system-determined optimum block size often
+       used when `BLKSIZE=0` or omitted under SMS).
+   - Special DD forms:
+     * `DD DUMMY`: Discards output or simulates empty input (EOF on read).
+     * `DD SYSOUT=*` or `DD SYSOUT=A`: Routes output to spool class.
+     * `DD *` or `DD DATA`: Inline instream data (`/*` or another `//` ends it).
+     * `STEPLIB DD` (step-specific load library) vs. `JOBLIB DD` (job-wide load
+       library before STEP01; ignored if a step has `STEPLIB` unless combined).
+
+6. Generation Data Groups (GDGs)
+   - Versioned group of sequential or extended datasets sharing a base name.
+   - Created via `IDCAMS` `DEFINE GENERATIONDATAGROUP (NAME(...) LIMIT(n)
+     SCRATCH|NOSCRATCH EMPTY|NOEMPTY)`.
+   - Relative notation within a job:
+     * `(+1)` creates a new generation in catalog; if referenced in a second
+       step of the SAME job, `(+1)` still refers to that same generation;
+       `(0)` refers to the generation that existed before the job started.
+     * In a subsequent job, what was `(+1)` becomes `(0)`, prior `(0)` becomes
+       `(-1)`, and so on.
+
+7. Essential Utilities & DFSORT / SYNCSORT
+   - `IEFBR14`: Minimal program (branches to R14) used to allocate datasets,
+     catalog/uncatalog, or delete datasets (`DISP=(OLD,DELETE,DELETE)`).
+   - `IEBGENER`: Copies sequential datasets or creates partitioned members from
+     sequential/instream input (`SYSUT1` -> `SYSUT2`, `SYSIN DD DUMMY` or
+     control cards).
+   - `IEBCOPY`: Copies, compresses, merges, or selects/excludes PDS/PDSE members.
+   - `IDCAMS`: Access Method Services; `DEFINE CLUSTER` (KSDS/ESDS/RRDS),
+     `REPRO` (copy/load/unload), `LISTCAT` (catalog listing), `PRINT`, `DELETE`,
+     `ALTER`, `DEFINE GDG`.
+   - `DFSORT` / `SYNCSORT` (ICETOOL):
+     * `SORT FIELDS=(start,len,format,A|D,...)` where formats include `CH`
+       (character), `BI` (binary), `FI` (fixed-point), `PD` (packed decimal),
+       `ZD` (zoned decimal).
+     * `INCLUDE COND=(...)` / `OMIT COND=(...)` (filter before sort).
+     * `INREC` (reformat before sort), `OUTREC` (reformat after sort),
+       `OUTFIL` (split/report/format output datasets), `SUM FIELDS=...`
+       (summarize numeric fields on matching sort keys), `JOINKEYS` (join two
+       files by key).
+
+8. Procedures, Overrides & Common JCL/System Codes
+   - Instream PROC: Defined inside JCL between `//PROCNAME PROC` and `// PEND`
+     (or `//PROCNAME PEND`).
+   - Cataloged PROC: Stored as a member in a `PROCLIB` / `JCLLIB` (`//MYLIB JCLLIB
+     ORDER=(...)`).
+   - Symbolic parameters: `&VAR` defined on `PROC` or `EXEC` statement, or
+     system symbols (`&LYR1`, `&SYSUID`).
+   - Overrides: `//STEP1.SYSIN DD *` overrides a DD; `//STEP1.EXTRA DD ...` adds
+     a DD to a proc step; `//STEP1.SYSIN DD DUMMY` nullifies/dummies a DD.
+   - Common abends: `S213` (DSNAME not found / catalog issue), `S806` (module
+     not found), `S80A` / `S878` (insufficient virtual storage/REGION), `SB37` /
+     `SD37` / `SE37` (out of space—no secondary, no more extents, or volume/PDS
+     limit reached), `S0C7` (data exception), `S0C4` (protection/addressing
+     exception).
+
+[FLASHCARDS - JCL]
+Q: What does DISP=(NEW,CATLG,DELETE) do when a step abends vs. succeeds normally?
+A: On normal completion, the new dataset is kept and cataloged (CATLG); on abnormal termination (ABEND), it is deleted (DELETE).
+
+Q: What is the difference between SB37, SD37, and SE37 space abends?
+A: SB37 occurs when secondary allocation is needed but not coded or no space on volume; SD37 occurs when no secondary allocation was specified and primary filled; SE37 occurs when max extents (16 on primary volume or 123 total) are exhausted.
+
+Q: How does `COND=(4,LT)` behave on a JCL EXEC step?
+A: It skips the step if `4 < previous_step_RC` is TRUE (i.e., if a previous step returned RC > 4).
+
+Q: In a single job, if Step 1 creates `GDG.DATA(+1)` and Step 2 reads `GDG.DATA(+1)`, which dataset does Step 2 read?
+A: Step 2 reads the same `(+1)` generation created by Step 1 within that job execution.
+
+[MCQS - JCL]
+1. Which JCL statement marks the end of an instream procedure?
+   A) // ENDPROC
+   B) // PEND
+   C) /*
+   D) // STOP
+   Answer: B | Explanation: An instream procedure begins with `//name PROC` and terminates with `// PEND` (or `//name PEND`).
+
+2. Which utility is best suited for defining a VSAM KSDS cluster and loading records into it?
+   A) IEFBR14
+   B) IEBGENER
+   C) IDCAMS
+   D) IEBCOPY
+   Answer: C | Explanation: IDCAMS uses `DEFINE CLUSTER` and `REPRO` to define and populate VSAM datasets.
+
+3. Which dataset disposition appends records to an existing sequential dataset or allocates a new one if it does not exist?
+   A) SHR
+   B) OLD
+   C) MOD
+   D) PASS
+   Answer: C | Explanation: `DISP=MOD` positions at the end of an existing dataset to append, or creates a new dataset if absent.
+
+4. Which space abend typically occurs when a dataset exceeds maximum allowed extents?
+   A) S213
+   B) S806
+   C) SE37
+   D) S0C1
+   Answer: C | Explanation: SE37 indicates maximum extents were reached with no space available for further extension.
+
+
+--------------------------------------------------------------------------------
+MODULE 2: COBOL PROGRAMMING — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. Four Divisions & Program Structure
+   - `IDENTIFICATION DIVISION`: `PROGRAM-ID.` (mandatory), `AUTHOR.`,
+     `INSTALLATION.`, `DATE-WRITTEN.`.
+   - `ENVIRONMENT DIVISION`:
+     * `CONFIGURATION SECTION`: `SOURCE-COMPUTER.`, `OBJECT-COMPUTER.`,
+       `SPECIAL-NAMES.` (e.g., `DECIMAL-POINT IS COMMA`, currency signs).
+     * `INPUT-OUTPUT SECTION`: `FILE-CONTROL.` (`SELECT file-name ASSIGN TO
+       dd-name`, `ORGANIZATION IS SEQUENTIAL | INDEXED | RELATIVE`, `ACCESS MODE
+       IS SEQUENTIAL | RANDOM | DYNAMIC`, `RECORD KEY IS ...`, `FILE STATUS IS
+       ws-fs`).
+   - `DATA DIVISION`:
+     * `FILE SECTION`: `FD` (File Description) entries and `01` record layouts
+       (must match record sizes/types of opened files).
+     * `WORKING-STORAGE SECTION`: Static program variables initialized at program
+       entry (and retained across calls in non-INITIAL subprograms).
+     * `LOCAL-STORAGE SECTION`: Allocated/re-initialized on each invocation of
+       a program or recursive call.
+     * `LINKAGE SECTION`: Maps memory passed from a calling program (`PROCEDURE
+       DIVISION USING ...`) or CICS (`DFHCOMMAREA`).
+   - `PROCEDURE DIVISION`: Paragraphs/sections, statements, `STOP RUN` (terminates
+     run unit), `GOBACK` (returns control cleanly to caller or OS/runtime),
+     `EXIT PROGRAM`.
+
+2. Data Types, PICTURE Clauses & USAGE
+   - Level numbers: `01` (group or independent elementary item), `02-49`
+     (subordinate group/elementary items), `66` (`RENAMES`), `77` (legacy
+     non-contiguous elementary item), `88` (condition names).
+   - `PIC` / `PICTURE` symbols:
+     * `9`: Numeric digit (`0-9`).
+     * `X`: Alphanumeric character.
+     * `A`: Alphabetic (`A-Z`, `a-z`, space).
+     * `S`: Operational sign (placed at start; essential for signed arithmetic
+       and avoiding unintended sign stripping).
+     * `V`: Assumed decimal point (does not occupy a character position; aligns
+       decimals in arithmetic).
+     * Editing characters (for display/reports, not arithmetic): `Z` (zero
+       suppression), `*` (check protection), `$` (dollar sign), `,` (comma),
+       `.` (decimal point), `-` / `+` / `CR` / `DB` (sign display).
+   - `USAGE` clauses:
+     * `DISPLAY`: Standard character representation (1 byte per character/digit;
+       overpunched sign in last byte for signed numeric).
+     * `COMP` / `COMP-4`: Binary halfword (2 bytes, 1-4 digits), fullword (4
+       bytes, 5-9 digits), doubleword (8 bytes, 10-18 digits).
+     * `COMP-3`: Packed decimal (2 digits per byte + 1 sign nibble in low nibble
+       of last byte; `C`/`F` unsigned/positive, `D` negative). Size =
+       `INT((total_digits + 2) / 2)`.
+     * `COMP-5`: Native binary representation (can hold full binary range up to
+       2^n - 1 rather than truncating at decimal digit limit).
+
+3. Data Movement, Arithmetic & Conditionals
+   - `MOVE`: Moves data with type/alignment rules; `MOVE CORRESPONDING`
+     (`MOVE CORR`) moves matching elementary names between group items.
+   - `INITIALIZE`: Sets alphanumeric fields to spaces and numeric fields to
+     zeros (`REPLACING` allows custom defaults).
+   - Arithmetic: `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` (`GIVING`,
+     `REMAINDER`), `COMPUTE` with `ROUNDED` and `ON SIZE ERROR` / `NOT ON SIZE
+     ERROR`.
+   - `IF ... ELSE ... END-IF`, nested `IF`, `EVALUATE TRUE` / `EVALUATE ws-code`
+     with `WHEN`, `THRU`, `ALSO`, `OTHER`.
+   - Level-88 condition names: `05 WS-GENDER PIC X. 88 MALE VALUE 'M'. 88 FEMALE
+     VALUE 'F'.` Tested as `IF MALE ...` and set via `SET MALE TO TRUE`.
+   - `REDEFINES`: Allows two or more data descriptions to share the same starting
+     memory address (`05 WS-DATE PIC 9(8). 05 WS-DATE-R REDEFINES WS-DATE.
+     10 WS-YYYY PIC 9(4). 10 WS-MM PIC 9(2). 10 WS-DD PIC 9(2).`).
+
+4. Loops, Tables, Strings & Subprograms
+   - `PERFORM`: `PERFORM para-1 THRU para-5`, `PERFORM n TIMES`, `PERFORM
+     UNTIL condition` (`TEST BEFORE` default vs. `TEST AFTER`), `PERFORM
+     VARYING idx FROM 1 BY 1 UNTIL ...`.
+   - Tables (`OCCURS`):
+     * Fixed: `05 WS-ITEM OCCURS 10 TIMES PIC X(20).`
+     * Variable: `05 WS-ELEM OCCURS 1 TO 100 TIMES DEPENDING ON WS-CNT PIC X(10).`
+     * Subscripts (numeric index from 1) vs. Indexes (`INDEXED BY IDX-1`,
+       manipulated with `SET IDX-1 UP BY 1` / `SET IDX-1 TO 1`).
+     * `SEARCH` (sequential scan; requires `SET IDX-1 TO 1` before `SEARCH`)
+       vs. `SEARCH ALL` (binary search; requires `INDEXED BY`, `ASCENDING/
+       DESCENDING KEY` on `OCCURS`, and sorted table data).
+   - String handling:
+     * `STRING src1 DELIMITED BY SPACE src2 DELIMITED BY SIZE INTO dest WITH
+       POINTER ws-ptr ON OVERFLOW ...`.
+     * `UNSTRING src DELIMITED BY ',' INTO f1 COUNT IN c1 f2 COUNT IN c2 ...`.
+     * `INSPECT`: `TALLYING` (count occurrences/characters) and `REPLACING`
+       (replace characters/leading/all/first).
+   - Subprograms: `CALL 'SUBPGM' USING BY REFERENCE ws-a BY CONTENT ws-b`.
+     Static calls bind modules at link-edit; dynamic calls (`CALL ws-pgm-name`
+     or `DYNAM` compiler option) load at runtime.
+
+5. File Processing & Common ABENDs
+   - Sequential files: `OPEN INPUT` / `OPEN OUTPUT` / `OPEN I-O` / `OPEN EXTEND`,
+     `READ file-name AT END ... NOT AT END ... END-READ`, `WRITE rec-name`,
+     `CLOSE file-name`.
+   - Indexed (VSAM KSDS) files: `READ` (sequential or random by `RECORD KEY`
+     with `INVALID KEY`), `WRITE` (new key), `REWRITE` (update after `READ`),
+     `DELETE` (remove record).
+   - File status (`FILE STATUS IS WS-FS`): `'00'` normal, `'02'` duplicate key
+     (when allowed), `'10'` EOF, `'22'` duplicate key error, `'23'` record not
+     found, `'35'` file missing on `OPEN INPUT`, `'39'` attribute mismatch
+     (LRECL/RECFM/BLOCKSIZE conflict between FD and JCL/catalog).
+   - Internal vs. External Sort: `SORT work-file ON ASCENDING KEY ... USING
+     input-file GIVING output-file` (or `INPUT PROCEDURE` / `OUTPUT PROCEDURE`).
+   - Classic ABENDs: `S0C7` (bad numeric/packed data), `S0C4` (invalid memory
+     reference/out-of-bounds subscript/pointer), `S0CB` (divide by zero),
+     `S322` (excessive CPU time / infinite loop).
+
+[FLASHCARDS - COBOL]
+Q: How many bytes does `PIC S9(5)V99 COMP-3` take, and how is the sign stored?
+A: It has 7 digits (5 + 2) and occupies 4 bytes (`(7 + 1) / 2 = 4`). The first 7 nibbles hold the 7 digits and the rightmost nibble holds the sign (`C` positive/unsigned, `D` negative).
+
+Q: What is the difference between `STOP RUN` and `GOBACK` in a COBOL subprogram?
+A: `STOP RUN` terminates the entire run unit (all active COBOL programs in that execution), whereas `GOBACK` returns control back to the calling program (or to the operating system if executed in the main program).
+
+Q: What causes File Status `39` in COBOL?
+A: A conflict between the file attributes coded in the COBOL `FD` (such as record length or record format) and those of the physical dataset/JCL DCB.
+
+Q: What must be true before using `SEARCH ALL` on a COBOL table?
+A: The table must have `OCCURS`, an `INDEXED BY` index, an `ASCENDING` or `DESCENDING KEY` clause, and pre-sorted data matching that key.
+
+[MCQS - COBOL]
+1. Which clause allows two data items to occupy the same storage location with different descriptions?
+   A) OCCURS
+   B) REDEFINES
+   C) RENAMES
+   D) JUSTIFIED
+   Answer: B | Explanation: `REDEFINES` overlays an alternative data layout at the same starting memory address.
+
+2. Which `PERFORM` variation evaluates the condition after executing the loop body at least once?
+   A) PERFORM para TIMES 5
+   B) PERFORM WITH TEST BEFORE UNTIL cond
+   C) PERFORM WITH TEST AFTER UNTIL cond
+   D) PERFORM VARYING i FROM 1 BY 1 UNTIL cond
+   Answer: C | Explanation: `WITH TEST AFTER` executes the target statements first and checks the `UNTIL` condition afterward.
+
+3. Which ABEND code occurs when dividing by zero in arithmetic without trapping it?
+   A) S0C7
+   B) S0CB
+   C) S806
+   D) SB37
+   Answer: B | Explanation: `S0CB` is a decimal/fixed-point divide exception.
+
+
+--------------------------------------------------------------------------------
+MODULE 3: DB2 ON Z/OS — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. DB2 Storage & Object Hierarchy
+   - `STOGROUP` (Storage Group): Volumes managed by DB2/SMS for table spaces
+     and index spaces.
+   - `DATABASE`: Logical collection of table spaces and index spaces.
+   - `TABLESPACE`: Physical/logical storage unit for table rows. Modern DB2 uses
+     Universal Table Spaces (UTS):
+     * `PBG` (Partition-by-Growth): Grows across partitions as data expands.
+     * `PBR` (Partition-by-Range): Partitions rows by column key ranges.
+   - `TABLE`, `INDEX` (clustering index, unique index, index-only access),
+     `VIEW`, `ALIAS`, `SYNONYM`, `SEQUENCE`.
+   - `DCLGEN` (Declarations Generator): Generates COBOL host variable structures
+     and `EXEC SQL DECLARE TABLE` statements from DB2 catalog definitions.
+
+2. SQL Operations & Transaction Control
+   - DML: `SELECT` (inner/left/right joins, `GROUP BY`, `HAVING`, `ORDER BY`,
+     subqueries, CTEs, `UNION` / `UNION ALL`, `FETCH FIRST n ROWS ONLY`),
+     `INSERT`, `UPDATE`, `DELETE`, `MERGE`.
+   - Null handling: `NULL` represents missing/unknown data; host variables in
+     COBOL use indicator variables (`:WS-NAME:WS-IND`, where `WS-IND < 0`
+     means NULL) or SQL functions like `COALESCE`.
+   - Transactions: `COMMIT` makes changes permanent and releases locks;
+     `ROLLBACK` undoes uncommitted changes since the last commit/start of unit
+     of work.
+
+3. Embedded SQL & Cursors in COBOL
+   - SQL statements inside COBOL are bracketed by `EXEC SQL ... END-EXEC`.
+   - `EXEC SQL INCLUDE SQLCA END-EXEC` brings in the SQL Communication Area,
+     including `SQLCODE` and `SQLSTATE`.
+   - `SQLCODE` values:
+     * `0`: Successful execution.
+     * `+100`: Row not found or cursor reached end of result set.
+     * Negative (`< 0`): SQL error (syntax, authorization, constraint,
+       deadlock, timestamp mismatch, etc.).
+   - Cursors (for multi-row `SELECT`):
+     1. `EXEC SQL DECLARE curs-name CURSOR [WITH HOLD] FOR SELECT ... END-EXEC`
+     2. `EXEC SQL OPEN curs-name END-EXEC`
+     3. `EXEC SQL FETCH curs-name INTO :host-var1, :host-var2 END-EXEC` (loop
+        until `SQLCODE = +100`)
+     4. `EXEC SQL CLOSE curs-name END-EXEC`
+
+4. Precompile, Compile, Bind & Packages/Plans
+   - Step 1 — Precompile: Extracts `EXEC SQL` blocks into a `DBRM` (Database
+     Request Module) with a consistency token (timestamp/version) and replaces
+     SQL in COBOL source with calls to the DB2 runtime interface.
+   - Step 2 — COBOL Compile & Link-Edit: Produces the executable load module.
+   - Step 3 — `BIND`: Processes the DBRM against DB2 catalog metadata to
+     validate SQL and choose access paths, creating a `PACKAGE` (bound into a
+     collection/`PKLIST`) and/or a `PLAN`.
+
+5. Locking, Isolation Levels, Access Paths & Key SQLCODEs
+   - Isolation levels:
+     * `UR` (Uncommitted Read): Can read uncommitted data (dirty reads); minimal
+       locking.
+     * `CS` (Cursor Stability): Holds lock on current row/page while positioned
+       there; releases lock when moving to next row.
+     * `RS` (Read Stability): Retains locks on rows read within the unit of work
+       so other transactions cannot modify them.
+     * `RR` (Repeatable Read): Retains locks on all rows/pages touched/qualified
+       during the unit of work to prevent phantom reads.
+   - Lock sizes & modes: Page/Row/Table/Tablespace locks; Shared (`S`), Update
+     (`U`), Exclusive (`X`).
+   - `EXPLAIN`: Populates `PLAN_TABLE` to inspect access paths (index scan,
+     matching index columns, index-only access, tablespace scan, sort/merge).
+   - Key SQLCODEs:
+     * `-805`: DBRM or package not found in plan/package list.
+     * `-811`: Singleton `SELECT INTO` returned more than one row.
+     * `-818`: Consistency token (timestamp) mismatch between load module and
+       bound package/DBRM.
+     * `-904`: Unsuccessful execution due to unavailable resource (tablespace/
+       index stopped or restricted).
+     * `-911`: Current unit of work rolled back due to deadlock or timeout.
+     * `-913`: Unsuccessful execution due to deadlock or timeout (application
+       manages rollback/retry).
+
+[FLASHCARDS - DB2]
+Q: What is the difference between SQLCODE `-911` and `-913`?
+A: Both relate to deadlock or timeout, but `-911` indicates DB2 already rolled back the current unit of work automatically, whereas `-913` indicates the statement failed due to deadlock/timeout without automatic rollback by DB2.
+
+Q: What does `WITH HOLD` do on a DB2 cursor declaration?
+A: It keeps the cursor open across a `COMMIT` (though current cursor position rules and locks still apply—check DB2 version behavior for held cursors).
+
+Q: Why does SQLCODE `-818` happen?
+A: The load module and the bound package/DBRM were created from different precompilations, so their consistency tokens do not match.
+
+[MCQS - DB2]
+1. Which SQLCODE means no rows were found or the cursor has reached the end of the result set?
+   A) 0
+   B) +100
+   C) -805
+   D) -818
+   Answer: B | Explanation: `SQLCODE = +100` (SQLSTATE `02000`) indicates not found / end of data.
+
+2. Which tool generates host variable structures and table declarations from DB2 catalog tables?
+   A) IDCAMS
+   B) DCLGEN
+   C) IEBGENER
+   D) IEBCOPY
+   Answer: B | Explanation: `DCLGEN` builds COBOL copybook declarations matching DB2 table columns.
+
+3. Which isolation level is commonly used in online transactions to balance concurrency and data consistency?
+   A) CS (Cursor Stability)
+   B) RR (Repeatable Read)
+   C) UR (Uncommitted Read)
+   D) Raw I/O
+   Answer: A | Explanation: `CS` holds locks only on the currently read row/page, maximizing concurrency while reading committed data.
+
+
+--------------------------------------------------------------------------------
+MODULE 4: IBM MQ (MESSAGE QUEUING) — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. Messaging Architecture & Queue Types
+   - Asynchronous, decoupled messaging using queues so sender and receiver do
+     not need to be active simultaneously.
+   - `Queue Manager`: Manages queues, channels, message storage/logging,
+     security, and triggering.
+   - Core Queue Types:
+     * `Local Queue`: Physically stores messages managed by this queue manager.
+     * `Remote Queue`: Definition pointing to a target queue on a remote queue
+       manager (often paired with a transmission queue and sender channel).
+     * `Alias Queue`: Alternate name resolving to a local queue, remote queue,
+       or topic.
+     * `Model Queue`: Template used to dynamically create a queue (temporary or
+       permanent dynamic queue) when opened.
+     * `Transmission Queue`: Local queue holding messages destined for a remote
+       queue manager via a sender channel.
+
+2. Channels, MQMD & Persistence
+   - Message channels (unidirectional):
+     * `Sender` -> `Receiver` (or `Cluster-Sender` / `Cluster-Receiver`).
+     * `Server-Connection` (`SVRCONN`): Used by MQ client applications
+       connecting to the queue manager.
+   - `MQMD` (Message Descriptor): Contains metadata such as `MsgId`, `CorrelId`,
+     `ReplyToQ`, `ReplyToQMgr`, `Format`, `Expiry`, `Priority`, and
+     `Persistence`.
+   - Persistence:
+     * `MQPER-PERSISTENT`: Written to recovery logs; survives queue manager
+       restarts.
+     * `MQPER-NONPERSISTENT`: Not recovered across queue manager restarts;
+       faster for transient messages.
+
+3. COBOL MQI (Message Queue Interface) Programming
+   - Include MQ copybooks (`CMQ*`, e.g., `CMQOV`, `CMQMDV`, `CMQGMO`, `CMQPMO`,
+     `CMQRCV`, `CMQCCV`).
+   - Core calls:
+     * `MQCONN` / `MQCONNX`: Connect to queue manager -> returns `HCONN`
+       (connection handle), `COMPCODE`, `REASON`.
+     * `MQOPEN`: Open queue/object -> returns `HOBJ` (object handle).
+     * `MQPUT`: Put message to an already-opened queue (`MQPMO` put message
+       options, e.g., `MQPMO-SYNCPOINT`).
+     * `MQPUT1`: Opens queue, puts one message, and closes queue in a single
+       call.
+     * `MQGET`: Retrieves message from queue (`MQGMO` get message options,
+       e.g., `MQGMO-WAIT` with `WaitInterval`, `MQGMO-SYNCPOINT`, matching by
+       `MsgId` or `CorrelId`).
+     * `MQCMIT` / `MQBACK`: Commit or back out a unit of work (syncpoint).
+     * `MQCLOSE` / `MQDISC`: Close object handle / disconnect from queue manager.
+   - Completion & Reason Codes:
+     * `COMPCODE`: `0` (`MQCC-OK`), `1` (`MQCC-WARNING`), `2` (`MQCC-FAILED`).
+     * Common `REASON` (`MQRC_*`): `0` (`MQRC-NONE`), `2033`
+       (`MQRC-NO-MSG-AVAILABLE`), `2009` (`MQRC-CONNECTION-BROKEN`), `2058`
+       (`MQRC-Q-MGR-NAME-ERROR`), `2085` (`MQRC-UNKNOWN-OBJECT-NAME`).
+
+4. Dead-Letter Queue & Triggering
+   - `DLQ` (Dead-Letter Queue): Holds messages that cannot be delivered to
+     their destination queue, prefixed with an `MQDLH` dead-letter header
+     recording the reason code and original destination.
+   - Triggering: Monitors a queue (e.g., when a message arrives or reaches
+     trigger depth) and writes a trigger message to an initiation queue, which a
+     trigger monitor uses to start a CICS transaction or batch job.
+
+[FLASHCARDS - IBM MQ]
+Q: When should you use `MQPUT1` instead of `MQOPEN` + `MQPUT` + `MQCLOSE`?
+A: Use `MQPUT1` when sending a single message to a queue within a process; use `MQOPEN` + `MQPUT` (in a loop) + `MQCLOSE` when putting multiple messages to the same queue for better performance.
+
+Q: How do `MsgId` and `CorrelId` support request/reply messaging in IBM MQ?
+A: A requester puts a message (often setting a `ReplyToQ` and `ReplyToQMgr`), and the responder copies the incoming `MsgId` (or `CorrelId`) into the reply message's `CorrelId` so the requester can correlate the response.
+
+Q: What happens when a message is placed on the Dead-Letter Queue (DLQ)?
+A: The queue manager attaches an `MQDLH` header containing diagnostic details (such as why delivery failed) and stores the message for investigation or reprocessing.
+
+[MCQS - IBM MQ]
+1. Which MQ queue type acts as a blueprint for dynamically creating queues at runtime?
+   A) Remote queue
+   B) Model queue
+   C) Transmission queue
+   D) Initiation queue
+   Answer: B | Explanation: A model queue defines template attributes for dynamic queues created when opened.
+
+2. Which MQ reason code indicates no message is currently available to satisfy an `MQGET`?
+   A) 2033
+   B) 2009
+   C) 2085
+   D) 2195
+   Answer: A | Explanation: Reason code `2033` (`MQRC_NO_MSG_AVAILABLE`) means no matching message is on the queue.
+
+
+--------------------------------------------------------------------------------
+MODULE 5: MAINFRAME APIS & INTEGRATION — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. Modernization Role of Mainframe APIs
+   - Mainframes host core systems of record (customer accounts, policies,
+     ledgers, inventory) in COBOL, CICS, IMS, and DB2.
+   - RESTful APIs expose business transactions and data to modern web, mobile,
+     and cloud applications without rewriting battle-tested domain logic all at
+     once.
+
+2. z/OS Connect & API Patterns
+   - `API Provider`: External consumer calls an HTTP/REST/JSON endpoint ->
+     z/OS Connect transforms JSON to/from the mainframe interface (COBOL
+     copybook, COMMAREA, CICS channel/container, or DB2/IMS program) ->
+     invokes the mainframe service and returns JSON.
+   - `API Requester`: Mainframe application (e.g., COBOL/CICS) initiates an
+     outbound REST/JSON call to an external service (cloud API, fraud check,
+     address validation) via z/OS Connect.
+   - OpenAPI / Swagger specifications define endpoints, schemas, and status
+     codes for modern API gateways and developer portals.
+
+3. Copybook-to-JSON Mapping & Data Integrity
+   - Fixed-width COBOL layouts differ fundamentally from JSON:
+     * `COMP-3` (packed decimal) and `COMP`/`COMP-5` (binary) must map to
+       appropriate JSON numbers/decimals with exact scale (`V`) and sign rules.
+     * `OCCURS` tables map to JSON arrays; variable `OCCURS ... DEPENDING ON`
+       must respect actual occurrence counts.
+     * Alphanumeric `PIC X` fields often have trailing spaces in COBOL that
+       may need trimming or formatting in JSON.
+     * Date/time formats (e.g., `YYYYMMDD`, Julian `YYYYDDD`, packed dates)
+       often standardize to ISO-8601 strings in APIs.
+
+4. Event Streaming, Security & Error Handling
+   - Synchronous REST vs. Asynchronous Events/MQ: Use synchronous APIs for
+     immediate interactive lookups/updates; use MQ or event streams (such as
+     Apache Kafka via CDC/connectors) for high-volume events, batch updates,
+     and loose coupling.
+   - Security: TLS in transit, OAuth/OIDC or API keys at the gateway, and
+     z/OS identity propagation / SAF (`RACF`) authorization for backend
+     resources.
+   - Error mapping: Translate mainframe ABENDs, `SQLCODE`s, `MQRC`s, and
+     business validation codes into structured JSON error payloads and
+     appropriate HTTP status codes (`400`, `401`/`403`, `404`, `409`, `500`,
+     `503`).
+
+[FLASHCARDS - MAINFRAME APIS]
+Q: What is the difference between a z/OS Connect API Provider and API Requester?
+A: An API Provider exposes a z/OS application/service as a REST API to external callers; an API Requester enables a z/OS application to call an external REST API.
+
+Q: Why is `OCCURS ... DEPENDING ON` important during COBOL-to-JSON mapping?
+A: It specifies how many elements in an array are actually populated at runtime, preventing garbage or uninitialized trailing elements from being serialized as valid array items.
+
+[MCQS - MAINFRAME APIS]
+1. Which integration style is generally better suited than a synchronous REST API for propagating real-time DB2 table changes to downstream analytics/microservices?
+   A) Asynchronous event streaming / messaging (such as Kafka or MQ)
+   B) Hardcoding flat-file FTP transfers every 24 hours
+   C) Disabling RACF authentication
+   D) Replacing COBOL with assembly
+   Answer: A | Explanation: Asynchronous messaging/event streaming decouples producers and consumers and handles continuous change streams cleanly.
+
+
+--------------------------------------------------------------------------------
+MODULE 6: BROADCOM CA 7 WORKLOAD AUTOMATION — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. CA 7 Architecture & Queues
+   - Enterprise workload scheduler for z/OS batch processing.
+   - Core queues:
+     * `Request Queue`: Jobs scheduled to run whose requirements/dependencies
+       are being evaluated.
+     * `Ready Queue`: Jobs whose prerequisites/requirements are satisfied and
+       are ready for submission.
+     * `Active Queue` (or submitted/executing tracking): Jobs currently
+       submitted/running under JES.
+   - Database / definition areas (commonly accessed via panel screens such as
+     `DB.1`, `DB.2`, `DB.10`, etc., depending on site configuration/menus):
+     * Job definitions (JCL library, member name, system/application, restart/
+       execution attributes).
+     * Schedule definitions (daily/weekly/monthly/calendar schedules, run
+       times, resolution).
+     * Dependency & trigger definitions (predecessor/successor jobs, dataset
+       triggers, job triggers).
+
+2. Scheduling, Dependencies, Calendars & Triggers
+   - Base Calendars (`SCAL`): Define operating days, weekends, holidays, and
+     fiscal/processing calendars.
+   - Prerequisites: Job B cannot start until prerequisite Job A completes
+     successfully (or satisfies defined condition).
+   - Triggers:
+     * `Job Trigger`: Completion of Job A triggers Job B into the workload.
+     * `Dataset Trigger`: Creation/closure of a tracked dataset triggers a
+       dependent job.
+   - Requirements (`LREQ` / job requirements): Manual or automated conditions
+     (such as operator confirmation or external arrival) that must be
+     satisfied before submission.
+
+3. Daily Operations, Interventions & Restart/Recovery
+   - Common operational commands/actions:
+     * `DEMAND` / `RUN`: Demand/force a job into the schedule outside its
+       normal calendar run.
+     * `HOLD` / `RELEASE`: Hold a job from submitting or release a held job.
+     * `CANCEL` / `DROP`: Cancel/remove a job from the queue/execution.
+     * `RESTART`: Restart a failed/abended job (from a specific step or from
+       the beginning, per runbook).
+   - Incident triage: Check JES spool/SDSF and CA 7 status/history to separate
+     `JCL ERROR`, `ABEND` (e.g., `S0C7`, `SB37`), `USER ABEND` (`Uxxxx`), or
+     held/unmet requirements.
+
+[FLASHCARDS - BROADCOM CA 7]
+Q: What is the difference between a job prerequisite and a job trigger in CA 7?
+A: A prerequisite is a dependency that must be met before a job can run, whereas a trigger actively schedules/brings a successor job into the workload when a triggering event occurs.
+
+Q: When would an operator use `DEMAND` for a job in CA 7?
+A: When a job needs to run immediately or on a specific date outside its regular schedule definition (for example, an ad-hoc or recovery run).
+
+[MCQS - BROADCOM CA 7]
+1. In CA 7, which queue holds jobs whose prerequisites/requirements are being checked prior to readiness for submission?
+   A) Request Queue
+   B) Print Queue
+   C) Archive Tape
+   D) Linklist
+   Answer: A | Explanation: Jobs enter the Request Queue as they are scheduled/brought in while requirements are evaluated.
+
+2. What typically causes a job in CA 7 to stay waiting even when its scheduled time has passed?
+   A) Unmet prerequisites/requirements, a HOLD status, or JES initiator/resource constraints
+   B) Deleting the SQLCA copybook
+   C) Changing `DISP=SHR` to `DISP=OLD` in a comment
+   D) Running `IEBGENER` on a non-existent spool
+   Answer: A | Explanation: Unsatisfied dependencies/requirements, holds, or initiator/resource limits prevent submission.
+
+
+--------------------------------------------------------------------------------
+MODULE 7: BROADCOM ENDEVOR — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. Endevor Inventory & Map Hierarchy
+   - Structured repository and lifecycle manager for z/OS software assets.
+   - Hierarchy: `Environment` -> `System` -> `Subsystem` -> `Type` -> `Stage`
+     (typically Stage 1 and Stage 2 within an environment, progressing across
+     environments such as `DEV` -> `TEST` -> `PROD`).
+   - `Type`: Defines source/artifact category (`COBOL`, `COPY`, `JCL`, `BMS`,
+     `PROC`, `LOAD`, `DBRM`) and associated processors.
+   - Map / Search path: Endevor can locate an element along a mapped stage
+     progression when updating or building.
+
+2. Core Element Actions & Processors
+   - `ADD`: Adds a new element from an external dataset into the entry stage of
+     an environment.
+   - `UPDATE`: Updates an existing element in place from an external source.
+   - `RETRIEVE`: Copies an element out to a dataset (optionally signing it out
+     or keeping it read-only) without modifying the Endevor element.
+   - `GENERATE`: Runs the element's processor (compile, DB2 precompile, link-
+     edit, DB2 bind, etc.) and records build/footprint metadata.
+   - `MOVE`: Promotes an element from one stage/environment to the next in the
+     lifecycle map (often running move/delete processors as configured).
+   - `SIGNIN` / `SIGNOUT`: Controls concurrency/locking so developers do not
+     overwrite each other's in-progress work unintentionally.
+   - `DELETE`: Removes an element (subject to site rules/processor actions).
+
+3. Change Packages & Footprinting
+   - `Packages`: Bundle multiple related element actions (e.g., COBOL program,
+     copybook, JCL, DBRM) into a single unit of change.
+   - Package lifecycle: `CREATE` / `MODIFY` -> `CAST` (validates syntax,
+     locks/prepares actions, checks conflicts/approvals) -> `APPROVE` ->
+     `EXECUTE` -> `COMMIT` / `BACKOUT`.
+   - `Footprinting`: Embeds build/change metadata into load modules/objects so
+     teams can trace which Endevor environment, system, element, and change
+     level produced a module.
+
+[FLASHCARDS - BROADCOM ENDEVOR]
+Q: What happens during `CAST` of an Endevor package?
+A: `CAST` validates the package's SCL/actions, checks element/environment rules and conflicts, prepares execution, and routes it for required approvals.
+
+Q: How does Endevor `RETRIEVE` differ from `UPDATE`?
+A: `RETRIEVE` copies an element out of Endevor into an external dataset (optionally signing it out), whereas `UPDATE` applies changes from an external dataset into the Endevor element itself.
+
+[MCQS - BROADCOM ENDEVOR]
+1. What is the standard top-to-bottom inventory hierarchy in Broadcom Endevor?
+   A) Environment -> System -> Subsystem -> Type -> Stage
+   B) Stage -> Type -> Volume -> Queue -> Plan
+   C) Database -> Tablespace -> Index -> View -> Cursor
+   D) Queue Manager -> Channel -> Topic -> Alias -> DLQ
+   Answer: A | Explanation: Endevor organizes inventory by Environment, System, Subsystem, Type, and Stage.
+
+2. What is the primary purpose of Endevor `FOOTPRINTING`?
+   A) Tracing which element/version/build produced a load module or artifact
+   B) Compressing sequential files with `IEBGENER`
+   C) Setting DB2 isolation levels to `UR`
+   D) Scheduling hourly cron jobs
+   Answer: A | Explanation: Footprints link compiled/built artifacts back to their Endevor source/build history.
+
+
+--------------------------------------------------------------------------------
+MODULE 8: BMC CONTROL-M — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. Control-M Scheduling Model & Folders
+   - Enterprise workload automation platform supporting mainframe (z/OS) and
+     distributed/cloud workflows.
+   - `Folders` / `SMART Folders`: Group related jobs and apply shared
+     scheduling, calendar, condition, or post-processing rules.
+   - `Job Definitions`: Specify job name, application/group, scheduling
+     table/folder, execution command/JCL, time windows, resources, and
+     conditions.
+   - `Calendars`: Periodic, rule-based, or holiday calendars determining valid
+     run dates.
+
+2. Conditions, Resources & ON/DO Post-Processing
+   - `IN Conditions`: Prerequisites that must exist (typically posted by
+     predecessor jobs or external events) before a job is eligible to run.
+   - `OUT Conditions`: Conditions added (`ADD`) or deleted (`DEL`) when a job
+     completes (often used to trigger downstream jobs and clean up obsolete
+     conditions).
+   - `Quantitative` & `Control Resources`: Manage shared capacity (such as
+     concurrent DB2 batch slots or exclusive access to a shared resource).
+   - `ON / DO` actions: Evaluate completion status (such as `COMPSTAT`, return
+     codes, or `SYSOUT` text patterns) and execute `DO` actions (`DO COND`,
+     `DO RERUN`, `DO NOTOK`, `DO OK`, `DO MAIL`/`SHOUT`).
+
+3. Active Monitoring, NOTOK Handling & Reruns
+   - In Control-M active monitoring, jobs that fail or fail expected completion
+     criteria typically appear in `NOTOK` / `ENDED NOT OK` status.
+   - Key operator/developer actions:
+     * Inspect job output/SYSOUT and return codes/ABEND codes.
+     * `HOLD` / `FREE` (release), `CONFIRM`, `FORCE OK`, or `RERUN` (restart
+       from beginning or configured step).
+     * Verify `IN`/`OUT` conditions so downstream jobs do not run prematurely
+       on bad data or remain stuck waiting after a manual intervention.
+
+[FLASHCARDS - BMC CONTROL-M]
+Q: How do `IN` and `OUT` conditions work together in Control-M?
+A: A predecessor job's `OUT` condition posts a condition string upon completion, which satisfies a successor job's matching `IN` condition so the successor can execute.
+
+Q: What do `ON / DO` statements do in a Control-M job definition?
+A: They define conditional post-processing rules—matching specific return codes, completion states, or output messages (`ON`) and executing actions (`DO`) such as adding/deleting conditions, rerunning, or sending alerts.
+
+[MCQS - BMC CONTROL-M]
+1. In Control-M, what is a `SMART Folder` primarily used for?
+   A) Grouping related jobs with shared scheduling, rules, and flow behavior
+   B) Replacing DB2 table spaces with VSAM ESDS
+   C) Compiling COBOL copybooks into load modules
+   D) Encrypting MQ channels
+   Answer: A | Explanation: SMART Folders group jobs and provide shared scheduling/flow capabilities across the group.
+
+2. Which action is typically taken after fixing a data or JCL issue on a failed job in Control-M?
+   A) Review SYSOUT/ABEND, verify data/condition state, and `RERUN` or release as required
+   B) Drop the DB2 database
+   C) Delete the `MSGCLASS` parameter from `JOB`
+   D) Rebind all MQ queues
+   Answer: A | Explanation: Operators inspect the failure cause, confirm state/conditions, and rerun or adjust status per runbook.
+
+
+--------------------------------------------------------------------------------
+MODULE 9: CHANGEMAN ZMF — COMPLETE SYLLABUS NOTES
+--------------------------------------------------------------------------------
+1. ChangeMan ZMF Package & Component Model
+   - Software Change Management (SCM) and release control system for z/OS
+     mainframe applications.
+   - `Change Package`: Container tracking a logical change (e.g., bug fix or
+     enhancement) along with its components, instructions, approvals, and
+     audit history.
+   - `Component Types`: Categorize artifacts such as `COB` (COBOL source),
+     `CPY` (copybook), `JCL`, `PRC` (procedure), `DBR` (DB2 DBRM), `LOD`
+     (load module), etc.
+   - Staging vs. Baseline libraries: Developers stage/build changes in package
+     staging libraries; approved installations promote tested components into
+     controlled baseline/production libraries.
+
+2. Change Package Lifecycle & Build Steps
+   - `Create`: Open a change package with description, work request/ticket info,
+     and installation date/time metadata.
+   - `Stage / Checkout`: Copy baseline components into staging for editing or
+     add new components.
+   - `Compile / Build / Bind`: Run language/build procedures to compile source,
+     link-edit load modules, and bind DB2 DBRMs/packages as configured.
+   - `Promote`: Move staged/built components to test/QA environments for
+     verification.
+   - `Audit`: Run ChangeMan's package audit to check component consistency,
+     synchronization (e.g., whether a copybook or source changed outside the
+     package or has out-of-sync components), and completeness.
+   - `Freeze`: Lock the package against further edits once ready for sign-off.
+   - `Approve`: Obtain required technical/operational/change-board approvals.
+   - `Install` (and `Revert` / `Backout`): Deploy approved components to target
+     libraries; `REVERT` can back out a frozen/uninstalled package, and
+     backout/recovery procedures handle post-install issues if needed.
+
+3. Governance, Audit Trails & Best Practices
+   - Every action on a package/component is logged for auditability and
+     compliance.
+   - Always include dependent components together (such as a modified copybook
+     and all affected COBOL programs/recompiles) and run `AUDIT` before
+     `FREEZE` to avoid production mismatches.
+
+[FLASHCARDS - CHANGEMAN ZMF]
+Q: Why must a ChangeMan ZMF package generally be audited and frozen before final approval/installation?
+A: Auditing verifies component consistency and synchronization, and freezing prevents unauthorized or accidental edits after review/approval so what is approved matches what is installed.
+
+Q: What is the difference between staging libraries and baseline libraries in ChangeMan ZMF?
+A: Staging libraries hold work-in-progress/built components for a specific change package during development and testing, whereas baseline libraries hold the controlled reference/production versions of components.
+
+[MCQS - CHANGEMAN ZMF]
+1. Which ChangeMan ZMF step locks a change package to prevent further modifications prior to approval/installation?
+   A) AUDIT
+   B) FREEZE
+   C) REVERT
+   D) BROWSE
+   Answer: B | Explanation: `FREEZE` locks the package so its contents cannot be altered after validation/sign-off.
+
+2. Which ChangeMan ZMF action checks package components for consistency and synchronization issues?
+   A) Audit
+   B) Uncatalog
+   C) Purge
+   D) Spool
+   Answer: A | Explanation: Package `AUDIT` checks component integrity, synchronization, and build readiness.
