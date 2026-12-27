@@ -4,8 +4,23 @@ Offline-first Android training app for IBM z/OS Mainframe development, operation
 
 All study content, code examples, incident labs, audio cues, and fonts are bundled locally. No backend, account, or internet connection is required.
 
-> **Version:** `1.5.0` (`com.zprep.mainframe`, Android `versionCode: 6`)  
-> **APK:** [zPrep.apk](./zPrep.apk) (~98 MB)
+> **Version:** `1.5.0` (`com.zprep.mainframe`, Android `versionCode: 6`)
+
+---
+
+## Download Android APK
+
+Get the ready-to-install Android build directly from GitHub Releases (no build setup required):
+
+- **[Download `zPrep.apk` (Latest Release — v1.5.0, 97.9 MB)](https://github.com/nagrjnaik/zprep-mainframe/releases/latest/download/zPrep.apk)**
+- [View all releases & release notes](https://github.com/nagrjnaik/zprep-mainframe/releases)
+
+**Install on Android:**
+1. Tap the download link above on your phone.
+2. Open the downloaded `zPrep.apk` file and allow *Install unknown apps* if prompted.
+3. Launch **zPrep** — everything works offline with no account or internet connection required.
+
+---
 
 ## Study Content
 
