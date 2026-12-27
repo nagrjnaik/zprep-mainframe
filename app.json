@@ -48,7 +48,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#007AFF"
         }
-      ]
+      ],
+      "./plugins/withMavenFix"
     ],
     "experiments": {
       "typedRoutes": true
