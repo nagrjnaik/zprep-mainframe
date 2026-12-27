@@ -1,5 +1,5 @@
 import type { CodeLang } from '@/components/CodeBlock';
-import type { ExperienceLevel, ModuleId } from '@/types/app';
+import type { ModuleId } from '@/types/app';
 
 export interface ModuleFieldGuide {
   moduleId: ModuleId;
@@ -16,11 +16,6 @@ export interface ModuleFieldGuide {
     goodLabel: string;
     goodCode: string;
     why: string;
-  };
-  roadmap: {
-    starter: string;
-    mid: string;
-    senior: string;
   };
 }
 
@@ -51,11 +46,6 @@ export const MODULE_FIELD_GUIDES: Record<ModuleId, ModuleFieldGuide> = {
 //STEP02   EXEC PGM=PAYCALC,PARMDD=PARMSIN
 //         ENDIF`,
       why: 'DISP=(MOD,DELETE,DELETE) deletes the file whether or not it exists—making reruns completely idempotent. IF/THEN/ELSE reads clearly at 2 AM.',
-    },
-    roadmap: {
-      starter: 'Master 80-col syntax, JOB/EXEC/DD, DISP, SPACE, DCB, IEFBR14, IEBGENER, and basic SDSF.',
-      mid: 'Own GDGs, DFSORT/JOINKEYS, ICETOOL gates, PROCs/overrides, VSAM KSDS, and SB37/SD37/SE37.',
-      senior: 'Design restartable idempotent jobs, SMS/PDSE/LARGE layouts, CA 11/Control-R safety, and S013/S913/S878 triage.',
     },
   },
   cobol: {
@@ -89,11 +79,6 @@ END-IF
 GOBACK.`,
       why: 'Testing the redefined PIC S9 field with NUMERIC prevents S0C7 while still accepting valid signed EBCDIC overpunches; GOBACK returns safely to callers.',
     },
-    roadmap: {
-      starter: 'Four divisions, PIC/USAGE/COMP-3 byte math, MOVE/COMPUTE/EVALUATE, PERFORM, and sequential/VSAM I/O.',
-      mid: 'OCCURS/SEARCH ALL, level-88, REDEFINES, STRING/UNSTRING, static vs dynamic CALL, File Status matrix.',
-      senior: 'Match-merge checkpoints, CICS Channels/Containers + RESP, TRUNC/RENT/SSRANGE, CEEDUMP offset debugging & JSON GENERATE.',
-    },
   },
   db2: {
     moduleId: 'db2',
@@ -124,10 +109,35 @@ GOBACK.`,
   WITH CS;`,
       why: 'YEAR(OPEN_DT) kills the index (Stage 2 scan). BETWEEN uses an index range scan, :WS-NAME-IND stops -305, and FETCH FIRST prevents -811.',
     },
-    roadmap: {
-      starter: 'STOGROUP→INDEX hierarchy, DCLGEN, CRUD/joins, NULL indicators, SQLCODE 0/+100/-811/-818, and 4-step cursors.',
-      mid: 'Precompile/Compile/BIND, PKLIST & VERSION(AUTO), UR/CS/RS/RR isolation, -911 vs -913, basic utilities.',
-      senior: 'PLAN_TABLE tuning (ACCESSTYPE/MATCHCOLS/INDEXONLY), SARGable Stage 1 SQL, window/MERGE/keyset paging, SYSPACKDEP & lock escalation.',
+  },
+  sql: {
+    moduleId: 'sql',
+    tagline: '6 steps from tables & SELECT up to joins, CTEs, and window functions.',
+    mentalModel:
+      'Start with the table shape (PK/FK) → read rows (SELECT/WHERE) → change safely (CRUD + COMMIT) → join tables → summarize (GROUP BY) → level up (CTEs & windows).',
+    warStoryTitle: '09:15 AM · The Silent Zero-Row Audit Report',
+    warStory:
+      'A compliance query ran clean with SQLCODE 0 and emailed zero exceptions to regulators for three straight mornings. One nullable row had entered the blacklist table, turning WHERE CUST_ID NOT IN (SELECT ...) into UNKNOWN for every single customer. Switching to NOT EXISTS restored 142 flagged alerts instantly.',
+    interviewTrap:
+      'Filtering a right-table column in WHERE after a LEFT JOIN drops all NULL-padded unmatched rows—silently converting it into an INNER JOIN. Keep right-table filters inside the ON clause.',
+    diff: {
+      title: 'Eliminating the NOT IN NULL Trap & Broken LEFT JOIN',
+      lang: 'sql',
+      badLabel: '0 ROWS + INNER JOIN BUG',
+      badCode: `SELECT c.CUST_ID, p.AMT
+  FROM PROD.CUSTOMER c
+  LEFT JOIN PROD.PAYMENT p ON p.CUST_ID = c.CUST_ID
+ WHERE p.STATUS = 'PAID'
+   AND c.CUST_ID NOT IN (SELECT CUST_ID FROM PROD.BLOCKED);`,
+      goodLabel: 'NULL-SAFE + TRUE LEFT JOIN',
+      goodCode: `SELECT c.CUST_ID, p.AMT
+  FROM PROD.CUSTOMER c
+  LEFT JOIN PROD.PAYMENT p
+    ON p.CUST_ID = c.CUST_ID AND p.STATUS = 'PAID'
+ WHERE NOT EXISTS (
+   SELECT 1 FROM PROD.BLOCKED b WHERE b.CUST_ID = c.CUST_ID
+ );`,
+      why: 'Moving p.STATUS into ON keeps unmatched customers, and NOT EXISTS stays immune to NULL values inside PROD.BLOCKED.',
     },
   },
   mq: {
@@ -161,11 +171,6 @@ END-IF
 PERFORM 3000-PARSE-AND-UPDATE`,
       why: 'Checking MQMD.BackoutCount against BOTHRESH diverts toxic messages onto the backout queue instead of blocking valid orders forever.',
     },
-    roadmap: {
-      starter: '5 queue types, Sender/Receiver/SVRCONN, MQMD MsgId/CorrelId, persistence, MQCONN→MQDISC, MQRC 2033/2085.',
-      mid: 'MQPUT1 vs loop MQOPEN, DLQ/MQDLH, triggering/INITQ, request-reply correlation, basic MQSC.',
-      senior: 'Pub/Sub topics, clusters (DEFBIND), BackoutCount/idempotency, CHLAUTH/TLS mTLS, RRS/XA 2PC & MQRC 2012/2035/2053/2080.',
-    },
   },
   apis: {
     moduleId: 'apis',
@@ -196,11 +201,6 @@ PERFORM 3000-PARSE-AND-UPDATE`,
 }`,
       why: 'Trim PIC X spaces, pass money as exact decimal strings, convert zero-dates to null, and honor OCCURS DEPENDING ON counts.',
     },
-    roadmap: {
-      starter: 'API Provider vs Requester, OpenAPI/Swagger, PIC X trimming, OCCURS DEPENDING ON, REST vs async MQ/Kafka.',
-      mid: 'z/OS Connect Liberty/IPIC/.sar/.ara/BAQEXEC, CCSID 037↔1208, COMMAREA 32KB vs Containers, HTTP status mapping.',
-      senior: 'DB2 Native REST, timeouts/circuit breakers, Idempotency-Key, SMF 123 tracing, Strangler Fig, CDC & Outbox pattern.',
-    },
   },
   schedulers: {
     moduleId: 'schedulers',
@@ -226,11 +226,6 @@ PERFORM 3000-PARSE-AND-UPDATE`,
 ON PGMST * CODES >C0004
   DO SHOUT URGENT 'PAYROLL RC>4 CHECK SYSOUT'`,
       why: 'Scoping conditions to ODAT (Order Date) ensures each business day isolates cleanly without phantom next-day triggers.',
-    },
-    roadmap: {
-      starter: 'CA 7 Request/Ready/Active queues, SCAL, DEMAND/HOLD; Control-M SMART Folders, IN/OUT conditions, NOTOK & RERUN.',
-      mid: 'CA 7 DB.1–DB.10, LQ/LRLOG/FSTRUC, SCHID & RESOLV; Control-M %%ODATE vs %%RDATE, Quantitative/Control resources, cyclic jobs.',
-      senior: 'CA 11 RMS & VRM, ARF auto-recovery, Control-R, MFT, BIM SLA forecasting, ON PGMST, and CA 7 ↔ Control-M migrations.',
     },
   },
   scm: {
@@ -258,41 +253,5 @@ MOVE ELEMENT 'CUSTPGM2'  FROM ENV 'DEV' TO ENV 'TEST'
 * Run AUDIT -> FREEZE/CAST -> APPROVE -> EXECUTE/INSTALL`,
       why: 'Bundling every impacted program with the changed copybook guarantees aligned layouts and passing DB2 consistency tokens.',
     },
-    roadmap: {
-      starter: 'Endevor Env→Sys→Sub→Type→Stage & actions; ChangeMan Staging vs Baseline, Create→Audit→Freeze→Install.',
-      mid: 'Endevor Packages/CAST/Footprinting & SIGNOUT; ChangeMan component codes, DB2 Option, REVERT vs BACKOUT.',
-      senior: 'ACM/ACMQ, processor symbolics & C1G0265W, SHIP/BACKIN, Git Bridge/Zowe CLI, CMN* skeletons, XML/REST & Endevor ↔ ZMF mapping.',
-    },
   },
 };
-
-export function inferNoteLevel(noteId: string, subtopic: string): ExperienceLevel {
-  const s = subtopic.toLowerCase();
-  const numMatch = noteId.match(/-n(\d+)$/);
-  const n = numMatch ? Number(numMatch[1]) : 1;
-  if (n <= 2) return 'starter';
-  if (
-    n >= 8 ||
-    s.includes('vsam') ||
-    noteId === 'jcl-n12' ||
-    noteId === 'cobol-n9' ||
-    noteId === 'cobol-n11' ||
-    noteId === 'db2-n6' ||
-    noteId === 'db2-n10' ||
-    noteId === 'db2-n11' ||
-    noteId === 'mq-n7' ||
-    noteId === 'mq-n8' ||
-    noteId === 'mq-n9' ||
-    noteId === 'apis-n8' ||
-    noteId === 'apis-n9' ||
-    noteId === 'sched-n7' ||
-    noteId === 'sched-n10' ||
-    noteId === 'scm-n6' ||
-    noteId === 'scm-n7' ||
-    noteId === 'scm-n9' ||
-    noteId === 'scm-n10'
-  ) {
-    return 'senior';
-  }
-  return 'mid';
-}

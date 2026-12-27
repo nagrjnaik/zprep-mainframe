@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { QuickNoteCard } from '@/components/QuickNoteCard';
 import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary';
 import {
@@ -53,6 +54,7 @@ function ReviewContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
+  const { confirm, notify } = useConfirm();
   const {
     theme,
     fonts,
@@ -60,6 +62,9 @@ function ReviewContent() {
     overall,
     clearCardReviewFlag,
     clearMcqFlag,
+    resetReviewCards,
+    resetReviewMcqs,
+    resetReviewNotes,
     toggleNoteRevision,
   } = useAppStore();
   const styles = useMemo(() => makeStyles(fonts), [fonts]);
@@ -101,6 +106,57 @@ function ReviewContent() {
     () => ALL_MCQS.filter((q) => isMcqInReviewQueue(state.mcqProgress[q.id], overall.todayKey)).length,
     [overall.todayKey, state.mcqProgress]
   );
+
+  const activeTabCount =
+    tab === 'cards' ? allQueuedCardsCount : tab === 'mcqs' ? allQueuedMcqsCount : revisionNotes.length;
+
+  const handleClearActiveTab = useCallback(() => {
+    const meta = {
+      cards: {
+        title: 'Reset review cards?',
+        msg: `Clears all ${allQueuedCardsCount} queued flashcards (missed, due, and bookmarked) from the Review Hub. Your XP, streak, and mastered totals stay intact.`,
+        done: 'Flashcard review queue cleared.',
+        run: resetReviewCards,
+      },
+      mcqs: {
+        title: 'Reset flagged MCQs?',
+        msg: `Clears all ${allQueuedMcqsCount} queued MCQs (flagged, due, and bookmarked) from the Review Hub. Your quiz scores, XP, and streak stay intact.`,
+        done: 'MCQ review queue cleared.',
+        run: resetReviewMcqs,
+      },
+      notes: {
+        title: 'Reset revision notes?',
+        msg: `Removes all ${revisionNotes.length} revision bookmarks from the Review Hub. Your read guides and XP stay intact.`,
+        done: 'Revision notes queue cleared.',
+        run: resetReviewNotes,
+      },
+    }[tab];
+
+    triggerHaptic('tick');
+    confirm({
+      title: meta.title,
+      message: meta.msg,
+      confirmText: 'Clear',
+      cancelText: 'Cancel',
+      tone: 'destructive',
+      onConfirm: () => {
+        meta.run();
+        setFilter('all');
+        triggerHaptic('success');
+        notify('Review Hub Updated', meta.done);
+      },
+    });
+  }, [
+    allQueuedCardsCount,
+    allQueuedMcqsCount,
+    confirm,
+    notify,
+    resetReviewCards,
+    resetReviewMcqs,
+    resetReviewNotes,
+    revisionNotes.length,
+    tab,
+  ]);
 
   const dockClearance = Math.max(10, insets.bottom + 8) + 64 + 18;
 
@@ -304,6 +360,41 @@ function ReviewContent() {
         style={{ marginBottom: 12 }}
       />
 
+      {activeTabCount > 0 ? (
+        <View style={styles.queueActionRow}>
+          <Text style={[styles.queueCountLabel, { color: theme.textSecondary }]}>
+            {tab === 'cards'
+              ? `${allQueuedCardsCount} ${allQueuedCardsCount === 1 ? 'card' : 'cards'} queued`
+              : tab === 'mcqs'
+                ? `${allQueuedMcqsCount} ${allQueuedMcqsCount === 1 ? 'MCQ' : 'MCQs'} queued`
+                : `${revisionNotes.length} ${revisionNotes.length === 1 ? 'note' : 'notes'} saved`}
+          </Text>
+          <Pressable
+            hitSlop={6}
+            onPress={handleClearActiveTab}
+            accessibilityLabel={
+              tab === 'cards'
+                ? 'Reset review cards queue'
+                : tab === 'mcqs'
+                  ? 'Reset flagged MCQs queue'
+                  : 'Reset revision notes queue'
+            }
+            style={[
+              styles.clearQueueBtn,
+              {
+                backgroundColor: theme.dangerSoft,
+                borderColor: `${theme.danger}33`,
+              },
+            ]}
+          >
+            <RotateCcw size={12} color={theme.danger} />
+            <Text style={[styles.clearQueueText, { color: theme.danger }]}>
+              {tab === 'cards' ? 'Reset Cards' : tab === 'mcqs' ? 'Reset MCQs' : 'Reset Notes'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {tab !== 'notes' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRail}>
           {(
@@ -461,6 +552,32 @@ function makeStyles(fonts: FontTokens = FONTS) {
   quickCtas: {
     flexDirection: 'row',
     gap: 10,
+  },
+  queueActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  queueCountLabel: {
+    fontFamily: fonts.monoBold,
+    fontSize: 10.5,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    fontVariant: ['tabular-nums'],
+  },
+  clearQueueBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  clearQueueText: {
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
   },
   filterRail: {
     gap: 8,

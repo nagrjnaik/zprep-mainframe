@@ -59,9 +59,15 @@ test('applyFlashcardReview escalates interval on Got It and resets on Needs Revi
   const rank1 = getRankInfo(0);
   assert.equal(rank1.level, 1);
   assert.equal(rank1.title, 'Trainee');
-  const rank3 = getRankInfo(500);
-  assert.equal(rank3.level, 3);
-  assert.equal(rank3.title, 'Ops Specialist');
+  const rank2 = getRankInfo(500);
+  assert.equal(rank2.level, 2);
+  assert.equal(rank2.title, 'Batch Dev');
+  const rank4 = getRankInfo(2400);
+  assert.equal(rank4.level, 4);
+  assert.equal(rank4.title, 'DB2 Tuner');
+  const rank6 = getRankInfo(5800);
+  assert.equal(rank6.level, 6);
+  assert.equal(rank6.title, 'Principal SME');
 });
 
 test('applyMcqAttempt auto-flags incorrect answers and clears on correct retry', () => {
@@ -129,44 +135,68 @@ test('sanitizeImportedJson strips prototype-pollution keys and clamps invalid nu
   assert.equal(recovered.settings.themeAccent, 'blue');
   assert.equal(recovered.settings.oledBlack, false);
   assert.equal(recovered.settings.fontPreset, 'editorial');
+  assert.equal(recovered.settings.fontScale, 1);
   assert.equal(recovered.stats.dailyGoal, 100);
 
   const validFont = validatePersistedState({
     profile: { displayName: 'Nagraj Naik', roleTitle: 'Senior z/OS Dev' },
-    settings: { themeMode: 'dark', themeAccent: 'sage', oledBlack: true, fontPreset: 'serif' },
+    settings: { themeMode: 'dark', themeAccent: 'sage', oledBlack: true, fontPreset: 'serif', fontScale: 9.9 },
   });
   assert.equal(validFont.profile.displayName, 'Nagraj Naik');
   assert.equal(validFont.settings.fontPreset, 'serif');
+  assert.equal(validFont.settings.fontScale, 1.25);
   assert.equal(validFont.settings.oledBlack, true);
 });
 
-test('bundled studyContent.json covers all 7 modules with valid schema', () => {
+test('bundled studyContent.json covers all 8 modules with valid schema', () => {
   const bundlePath = path.resolve(process.cwd(), 'src/data/studyContent.json');
   const raw = JSON.parse(fs.readFileSync(bundlePath, 'utf8'));
-  assert.equal(raw.modules.length, 7);
+  assert.equal(raw.modules.length, 8);
   const ids = new Set(raw.modules.map((m: { id: string }) => m.id));
-  for (const required of ['jcl', 'cobol', 'db2', 'mq', 'apis', 'schedulers', 'scm']) {
+  for (const required of ['jcl', 'cobol', 'db2', 'sql', 'mq', 'apis', 'schedulers', 'scm']) {
     assert.equal(ids.has(required), true, `Missing module ${required}`);
     const modCards = raw.flashcards.filter((c: { moduleId: string }) => c.moduleId === required);
     const modMcqs = raw.mcqs.filter((q: { moduleId: string }) => q.moduleId === required);
     assert.equal(modCards.length, 30, `Expected 30 flashcards for ${required}`);
     assert.equal(modMcqs.length, 30, `Expected 30 MCQs for ${required}`);
   }
-  assert.equal(raw.quickNotes.length, 72);
-  assert.equal(raw.flashcards.length, 210);
-  assert.equal(raw.mcqs.length, 210);
+  assert.equal(raw.quickNotes.length, 120);
+  assert.equal(raw.flashcards.length, 240);
+  assert.equal(raw.mcqs.length, 240);
+
+  const noteIds = new Set<string>();
+  for (const n of raw.quickNotes) {
+    assert.equal(noteIds.has(n.id), false, `Duplicate note ID: ${n.id}`);
+    noteIds.add(n.id);
+    assert.ok(Array.isArray(n.bullets) && n.bullets.length >= 3, `Too few bullets in ${n.id}`);
+    assert.ok(Array.isArray(n.syntax) && n.syntax.length >= 1, `Missing code example in ${n.id}`);
+    assert.ok(typeof n.howItWorks === 'string' && n.howItWorks.length >= 150, `Missing/short howItWorks in ${n.id}`);
+    assert.equal(n.howItWorks.includes('`'), false, `Raw backtick in howItWorks of ${n.id}`);
+    assert.ok(Array.isArray(n.interviewQA) && n.interviewQA.length >= 1, `Missing interviewQA in ${n.id}`);
+    for (const qa of n.interviewQA) {
+      assert.ok(qa.q.length > 10 && qa.a.length > 40, `Short Q&A in ${n.id}`);
+      assert.equal(qa.q.includes('`') || qa.a.includes('`'), false, `Raw backtick in interviewQA of ${n.id}`);
+    }
+    assert.ok(typeof n.tip === 'string' && n.tip.length > 10, `Missing tip in ${n.id}`);
+  }
+
+  // Fact-accuracy regression checks across the entire bundle
+  const bundleStr = JSON.stringify(raw);
+  assert.equal(/AEIN\s*=\s*NOTFND|AEIN\s*\(13/i.test(bundleStr), false, 'AEIN must never be mapped to NOTFND');
+  assert.equal(/2080\s*=\s*MQRC_UNKNOWN_REMOTE/i.test(bundleStr), false, '2080 is MQRC_TRUNCATED_MSG_FAILED, not UNKNOWN_REMOTE_Q_MGR');
+  assert.equal(/DB\.2\.4[^"\\]{0,25}Dataset Trigger/i.test(bundleStr), false, 'CA 7 DB.2.4 is Job Triggering, not Dataset Trigger');
 
   const uniqueCardFronts = new Set(raw.flashcards.map((c: { front: string }) => c.front.trim().toLowerCase()));
   const uniqueMcqQs = new Set(raw.mcqs.map((q: { question: string }) => q.question.trim().toLowerCase()));
-  assert.equal(uniqueCardFronts.size, 210);
-  assert.equal(uniqueMcqQs.size, 210);
+  assert.equal(uniqueCardFronts.size, 240);
+  assert.equal(uniqueMcqQs.size, 240);
 
   const dist = [0, 0, 0, 0];
   for (const q of raw.mcqs) {
     dist[q.correctIndex]++;
   }
   for (const count of dist) {
-    assert.ok(count >= 45 && count <= 60, `Unbalanced MCQ distribution: ${dist.join('/')}`);
+    assert.ok(count >= 52 && count <= 68, `Unbalanced MCQ distribution: ${dist.join('/')}`);
   }
 
   const syllabusCards = raw.flashcards.filter((c: { source: string }) => c.source === 'syllabus');
@@ -188,20 +218,21 @@ test('bundled studyContent.json covers all 7 modules with valid schema', () => {
   }
 });
 
-test('incidentLabs contains exactly 30 verified labs with valid suspect lines and answers', () => {
+test('incidentLabs contains exactly 34 verified labs with valid suspect lines and answers', () => {
   const labPath = path.resolve(process.cwd(), 'src/data/incidentLabs.ts');
   const src = fs.readFileSync(labPath, 'utf8');
   assert.equal(/AEIN\s*=\s*NOTFND|with AEIN\b|AEIN\s*\(13/i.test(src), false, 'AEIN must never be mapped to NOTFND (AEIM is NOTFND)');
   assert.equal(/00C900A3/.test(src), false, '00C900A3 is CHECK-pending, not COPY-pending (00C90097)');
 
   const idMatches = [...src.matchAll(/id:\s*'(lab-[^']+)'/g)].map((m) => m[1]);
-  assert.equal(idMatches.length, 30, `Expected 30 labs, got ${idMatches.length}`);
-  assert.equal(new Set(idMatches).size, 30, 'Duplicate lab ID found');
+  assert.equal(idMatches.length, 34, `Expected 34 labs, got ${idMatches.length}`);
+  assert.equal(new Set(idMatches).size, 34, 'Duplicate lab ID found');
 
   const countMod = (mod: string) => (src.match(new RegExp(`moduleId:\\s*'${mod}'`, 'g')) ?? []).length;
   assert.equal(countMod('jcl'), 8);
   assert.equal(countMod('cobol'), 7);
   assert.equal(countMod('db2'), 7);
+  assert.equal(countMod('sql'), 4);
   assert.equal(countMod('mq'), 2);
   assert.equal(countMod('apis'), 2);
   assert.equal(countMod('schedulers'), 2);
@@ -209,7 +240,7 @@ test('incidentLabs contains exactly 30 verified labs with valid suspect lines an
 
   // Verify every suspectLine is in bounds of its code block
   const blocks = [...src.matchAll(/code:\s*`([\s\S]*?)`,\s*suspectLine:\s*(\d+)/g)];
-  assert.equal(blocks.length, 30, `Expected 30 code/suspectLine pairs, got ${blocks.length}`);
+  assert.equal(blocks.length, 34, `Expected 34 code/suspectLine pairs, got ${blocks.length}`);
   for (const [, codeText, lineStr] of blocks) {
     const lineCount = codeText.split('\n').length;
     const suspectLine = Number(lineStr);
@@ -219,6 +250,6 @@ test('incidentLabs contains exactly 30 verified labs with valid suspect lines an
   // Verify every lab has exactly 1 isCorrect: true option
   const trueCount = (src.match(/isCorrect:\s*true/g) ?? []).length;
   const falseCount = (src.match(/isCorrect:\s*false/g) ?? []).length;
-  assert.equal(trueCount, 30);
-  assert.equal(falseCount, 60);
+  assert.equal(trueCount, 34);
+  assert.equal(falseCount, 68);
 });

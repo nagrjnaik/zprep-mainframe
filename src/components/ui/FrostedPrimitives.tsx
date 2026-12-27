@@ -7,6 +7,7 @@ import {
   Database,
   GitBranch,
   Globe,
+  Table2,
   Terminal,
 } from 'lucide-react-native';
 import React, { memo, useEffect, useRef, useState } from 'react';
@@ -607,6 +608,8 @@ export function ModuleIcon({
       return <Code2 size={size} color={color} strokeWidth={2.1} />;
     case 'database':
       return <Database size={size} color={color} strokeWidth={2.1} />;
+    case 'table-2':
+      return <Table2 size={size} color={color} strokeWidth={2.1} />;
     case 'arrow-left-right':
       return <ArrowLeftRight size={size} color={color} strokeWidth={2.1} />;
     case 'globe':

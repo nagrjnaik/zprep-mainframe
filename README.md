@@ -4,7 +4,7 @@ Offline-first Android training app for IBM z/OS Mainframe development, operation
 
 All study content, code examples, incident labs, audio cues, and fonts are bundled locally. No backend, account, or internet connection is required.
 
-> **Version:** `1.5.0` (`com.zprep.mainframe`, Android `versionCode: 6`)
+> **Version:** `1.6.0` (`com.zprep.mainframe`, Android `versionCode: 7`)
 
 ---
 
@@ -12,7 +12,7 @@ All study content, code examples, incident labs, audio cues, and fonts are bundl
 
 Get the ready-to-install Android build directly from GitHub Releases (no build setup required):
 
-- **[Download `zPrep.apk` (Latest Release — v1.5.0, 97.9 MB)](https://github.com/nagrjnaik/zprep-mainframe/releases/latest/download/zPrep.apk)**
+- **[Download `zPrep.apk` (Latest Release — v1.6.0)](https://github.com/nagrjnaik/zprep-mainframe/releases/latest/download/zPrep.apk)**
 - [View all releases & release notes](https://github.com/nagrjnaik/zprep-mainframe/releases)
 
 **Install on Android:**
@@ -26,31 +26,32 @@ Get the ready-to-install Android build directly from GitHub Releases (no build s
 
 | Module | Quick Notes | Flashcards | MCQs | Incident Labs |
 |---|---:|---:|---:|---:|
-| Job Control Language (JCL) | 12 | 30 | 30 | 8 |
-| COBOL Programming | 11 | 30 | 30 | 7 |
-| DB2 on z/OS | 11 | 30 | 30 | 7 |
-| IBM MQ Messaging | 9 | 30 | 30 | 2 |
-| Mainframe APIs | 9 | 30 | 30 | 2 |
-| CA 7 & Control-M | 10 | 30 | 30 | 2 |
-| Endevor & ChangeMan ZMF | 10 | 30 | 30 | 2 |
-| **Total** | **72** | **210** | **210** | **30** |
+| Job Control Language (JCL) | 18 | 30 | 30 | 8 |
+| COBOL Programming | 18 | 30 | 30 | 7 |
+| DB2 on z/OS | 18 | 30 | 30 | 7 |
+| SQL Query Mastery | 18 | 30 | 30 | 4 |
+| IBM MQ Messaging | 12 | 30 | 30 | 2 |
+| Mainframe APIs | 12 | 30 | 30 | 2 |
+| CA 7 & Control-M | 12 | 30 | 30 | 2 |
+| Endevor & ChangeMan ZMF | 12 | 30 | 30 | 2 |
+| **Total** | **120** | **240** | **240** | **34** |
 
 ## Features
 
 - **Command Center (`Home`)**: XP and rank progress, 7-day study heatmap, daily `SEV-1`/`SEV-2` incident spotlight, quick workbench shortcuts (`COMP-3 Lab`, `COND= Sim`, `Decoder`), and module mastery cards.
 - **Learn (`Modules`)**: Scannable Field Guides with mental models, `TRAP` vs `PROD FIX` diffs, 2 AM war stories, interview traps, syntax-highlighted code snippets with tap-to-inspect line annotations, subtopic filters, and full-text search.
 - **Labs**:
-  - **Incident Simulator**: 30 IBM z/OS production incidents — pinpoint the faulty line first, then pick the safe fix.
+  - **Incident Simulator**: 34 IBM z/OS & SQL production incidents — pinpoint the faulty line first, then pick the safe fix.
   - **Workbench**: Interactive `COMP-3` packed-decimal hex/byte calculator and JCL `COND=` step execution simulator.
-  - **Error Code Decoder**: 45 searchable `ABEND`, `FILE STATUS`, `SQLCODE`, `MQRC`, `HTTP`, and scheduler/SCM codes.
+  - **Error Code Decoder**: 51 searchable `ABEND`, `FILE STATUS`, `SQLCODE`, `SQLSTATE`, `MQRC`, `HTTP`, and scheduler/SCM codes.
 - **Flashcards (`Cards`)**: 3D flip interaction, optional clue peek, and 3-way SM-2 spaced repetition grading (`Again`, `Hard`, `Got It`) with interval previews.
 - **Quiz**: `Sprint` (5-question daily sprint with XP bonus), `Module`, `Single Q`, and `Review` modes with immediate explanations and automatic flagging of missed items.
-- **Review Hub**: Consolidated queue of due/missed flashcards, flagged MCQs, and bookmarked quick notes.
+- **Review Hub**: Consolidated queue of due/missed flashcards, flagged MCQs, and bookmarked quick notes with separate reset actions per queue.
 - **Profile**: Editable display name and role, monogram avatar, 6-tier Rank Ladder (`Trainee` → `Batch Dev` → `Ops Specialist` → `DB2 Tuner` → `z/OS Architect` → `Principal SME`), lifetime stats, 10 dynamic badges, and per-track mastery breakdown.
 - **Customization & Settings**:
-  - `Light`, `Dark`, and true-black `OLED` (`#000000`) dark mode.
+  - `Light`, `Dark`, and **Complete black** (`#000000`) modes.
   - 5 accent presets (`Azure`, `Mint`, `Indigo`, `Amber`, `Coral`).
-  - 6 bundled offline font pairings (`Editorial`, `Scholar`, `Crisp Tech`, `z/OS Term`, `Classic`, `Fira Dev`).
+  - 6 bundled study-first font pairings (`Editorial` default, `IBM Docs`, `Reader`, `Clarity`, `Clean Sans`, `Soft Study`) plus adjustable **Text Size** (`85%`–`125%`).
   - Haptics, sound effects, daily goal target, JSON progress export, and safe reset confirmation dialogs.
 
 ## Tech Stack
@@ -85,7 +86,7 @@ Build profiles are defined in [eas.json](./eas.json): `preview` outputs an insta
 src/
   app/          # Expo Router screens (Home, Learn, Labs, Cards, Quiz, Review, Profile, Settings)
   components/   # Frosted UI primitives, floating dock, code highlighter, workbench tools
-  data/         # Offline JSON syllabus, field guides, 30 incident labs, 45 error codes
+  data/         # Offline JSON syllabus, field guides, 34 incident labs, 51 error codes
   services/     # Haptics and lazy-loaded audio feedback
   store/        # Local AsyncStorage state store and streak/XP logic
   theme/        # Light/Dark/OLED palettes, accents, and bundled font pairings

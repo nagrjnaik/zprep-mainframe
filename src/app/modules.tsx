@@ -4,6 +4,8 @@ import {
   Bookmark,
   Brain,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Flag,
   FlaskConical,
   Layers,
@@ -51,13 +53,13 @@ import { triggerHaptic } from '@/services/haptics';
 import { useAppStore } from '@/store/useAppStore';
 import { APP_RADIUS } from '@/theme/appTheme';
 import { useResponsiveLayout } from '@/theme/responsive';
-import { FONTS, type FontTokens } from '@/theme/typography';
+import { FONTS, scaleFont, type FontTokens } from '@/theme/typography';
 import type { Flashcard, McqQuestion, ModuleId, QuickNote } from '@/types/app';
 
 type ExplorerTab = 'notes' | 'cards' | 'mcqs';
 
 const CardPreviewRow = memo(function CardPreviewRow({ card }: { card: Flashcard }) {
-  const { theme, fonts, state, toggleCardBookmark } = useAppStore();
+  const { theme, fonts, fontScale, state, toggleCardBookmark } = useAppStore();
   const cp = state.cardProgress[card.id];
   const mod = getModuleById(card.moduleId);
 
@@ -99,10 +101,10 @@ const CardPreviewRow = memo(function CardPreviewRow({ card }: { card: Flashcard 
           />
         </Pressable>
       </View>
-      <Text style={[rowStyles.previewQ, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
+      <Text style={[rowStyles.previewQ, { color: theme.textPrimary, fontFamily: fonts.semibold, fontSize: scaleFont(14.5, fontScale), lineHeight: scaleFont(20, fontScale) }]}>
         {card.front}
       </Text>
-      <Text style={[rowStyles.previewA, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
+      <Text style={[rowStyles.previewA, { color: theme.textSecondary, fontFamily: fonts.regular, fontSize: scaleFont(13, fontScale), lineHeight: scaleFont(18.5, fontScale) }]}>
         {card.back}
       </Text>
     </GlassCard>
@@ -111,7 +113,7 @@ const CardPreviewRow = memo(function CardPreviewRow({ card }: { card: Flashcard 
 
 const McqPreviewRow = memo(function McqPreviewRow({ q }: { q: McqQuestion }) {
   const router = useRouter();
-  const { theme, fonts, state, toggleMcqBookmark } = useAppStore();
+  const { theme, fonts, fontScale, state, toggleMcqBookmark } = useAppStore();
   const qp = state.mcqProgress[q.id];
   const mod = getModuleById(q.moduleId);
 
@@ -160,7 +162,7 @@ const McqPreviewRow = memo(function McqPreviewRow({ q }: { q: McqQuestion }) {
             />
           </Pressable>
         </View>
-        <Text style={[rowStyles.previewQ, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
+        <Text style={[rowStyles.previewQ, { color: theme.textPrimary, fontFamily: fonts.semibold, fontSize: scaleFont(14.5, fontScale), lineHeight: scaleFont(20, fontScale) }]}>
           {q.question}
         </Text>
         <Text style={[rowStyles.tapPractice, { color: theme.primary, fontFamily: fonts.semibold }]}>
@@ -192,6 +194,7 @@ function ModulesContent() {
     params.tab === 'cards' || params.tab === 'mcqs' ? params.tab : 'notes'
   );
   const [query, setQuery] = useState('');
+  const [guideExpanded, setGuideExpanded] = useState(false);
   const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -282,7 +285,7 @@ function ModulesContent() {
           ref={searchRef}
           value={query}
           onChangeText={setQuery}
-          placeholder="Search ABENDs, SQLCODEs, JCL, CA 7, Endevor..."
+          placeholder="Search JCL, COBOL, DB2, SQL, ABENDs, CA 7..."
           placeholderTextColor={theme.textMuted}
           style={[styles.searchInput, { color: theme.textPrimary }]}
           autoCorrect={false}
@@ -312,7 +315,7 @@ function ModulesContent() {
           ]}
         >
           <Text style={[styles.modChipText, { color: selectedModule === 'all' ? '#FFFFFF' : theme.textSecondary }]}>
-            All (7)
+            All ({MODULES.length})
           </Text>
         </Pressable>
 
@@ -325,6 +328,7 @@ function ModulesContent() {
                 triggerHaptic('tick');
                 setSelectedModule(m.id);
                 setSelectedSubtopic('all');
+                setGuideExpanded(false);
               }}
               style={[
                 styles.modChip,
@@ -343,12 +347,12 @@ function ModulesContent() {
         })}
       </ScrollView>
 
-      {/* Rich Module Field Guide Hero */}
+      {/* Compact Module Field Guide Hero (heavy extras collapsed for faster scanning) */}
       {activeModMeta && fieldGuide && query.trim() === '' ? (
-        <GlassCard intensity="hero" padding={16} borderColor={`${activeModMeta.accentTint}44`} style={styles.guideCard}>
+        <GlassCard intensity="hero" padding={14} borderColor={`${activeModMeta.accentTint}44`} style={styles.guideCard}>
           <View style={styles.modBannerTop}>
             <View style={[styles.modIconWrap, { backgroundColor: `${activeModMeta.accentTint}1C` }]}>
-              <ModuleIcon name={activeModMeta.iconName} color={activeModMeta.accentTint} size={22} />
+              <ModuleIcon name={activeModMeta.iconName} color={activeModMeta.accentTint} size={20} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.modBannerTitle, { color: theme.textPrimary }]}>
@@ -360,8 +364,8 @@ function ModulesContent() {
             </View>
           </View>
 
-          <View style={[styles.calloutBox, { backgroundColor: theme.primarySoft, borderColor: theme.borderAccent }]}>
-            <Brain size={15} color={theme.primary} style={{ marginTop: 1 }} />
+          <View style={[styles.calloutBox, { backgroundColor: theme.primarySoft, borderColor: theme.borderAccent, marginBottom: 10 }]}>
+            <Brain size={14} color={theme.primary} style={{ marginTop: 1 }} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.calloutLbl, { color: theme.primary }]}>MENTAL MODEL</Text>
               <Text style={[styles.calloutTxt, { color: theme.textPrimary }]}>
@@ -370,46 +374,77 @@ function ModulesContent() {
             </View>
           </View>
 
-          <BeforeAfterDiff
-            title={fieldGuide.diff.title}
-            badLabel={fieldGuide.diff.badLabel}
-            badCode={fieldGuide.diff.badCode}
-            goodLabel={fieldGuide.diff.goodLabel}
-            goodCode={fieldGuide.diff.goodCode}
-            why={fieldGuide.diff.why}
-            lang={fieldGuide.diff.lang}
-          />
-
-          <View style={[styles.calloutBox, { backgroundColor: theme.dangerSoft, borderColor: theme.borderDanger, marginTop: 12 }]}>
-            <AlertTriangle size={15} color={theme.danger} style={{ marginTop: 1 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.calloutLbl, { color: theme.danger }]}>{fieldGuide.warStoryTitle.toUpperCase()}</Text>
-              <Text style={[styles.calloutTxt, { color: theme.textPrimary }]}>
-                {fieldGuide.warStory}
+          <View style={styles.guideActionRow}>
+            <Pressable
+              onPress={() => {
+                triggerHaptic('tick');
+                setGuideExpanded((v) => !v);
+              }}
+              style={[
+                styles.guideToggleBtn,
+                { backgroundColor: theme.glassFillInset, borderColor: theme.borderSubtle },
+              ]}
+            >
+              <Text style={[styles.guideToggleText, { color: theme.textPrimary }]}>
+                {guideExpanded ? 'Hide deep dive' : 'Diff · War story · Trap'}
               </Text>
-            </View>
-          </View>
+              {guideExpanded ? (
+                <ChevronUp size={14} color={theme.textSecondary} />
+              ) : (
+                <ChevronDown size={14} color={theme.textSecondary} />
+              )}
+            </Pressable>
 
-          <View style={[styles.calloutBox, { backgroundColor: theme.warningSoft, borderColor: theme.border, marginTop: 8 }]}>
-            <Sparkles size={15} color={theme.warning} style={{ marginTop: 1 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.calloutLbl, { color: theme.warning }]}>INTERVIEW TRAP</Text>
-              <Text style={[styles.calloutTxt, { color: theme.textPrimary }]}>
-                {fieldGuide.interviewTrap}
+            <Pressable
+              onPress={() => {
+                triggerHaptic('tick');
+                router.push({ pathname: '/labs', params: { tab: 'incidents', module: activeModMeta.id } });
+              }}
+              style={[
+                styles.guideToggleBtn,
+                { backgroundColor: theme.primarySoft, borderColor: theme.borderAccent },
+              ]}
+            >
+              <FlaskConical size={13} color={theme.primary} />
+              <Text style={[styles.guideToggleText, { color: theme.primary }]}>
+                Labs ({activeModLabCount})
               </Text>
-            </View>
+            </Pressable>
           </View>
 
-          <View style={{ marginTop: 12 }}>
-            <GlassPillButton
-              label={`Open ${activeModMeta.shortTitle} Incident Labs (${activeModLabCount})`}
-              variant="glass"
-              icon={<FlaskConical size={15} color={theme.primary} />}
-              onPress={() =>
-                router.push({ pathname: '/labs', params: { tab: 'incidents', module: activeModMeta.id } })
-              }
-            />
-          </View>
+          {guideExpanded ? (
+            <View style={{ marginTop: 12 }}>
+              <BeforeAfterDiff
+                title={fieldGuide.diff.title}
+                badLabel={fieldGuide.diff.badLabel}
+                badCode={fieldGuide.diff.badCode}
+                goodLabel={fieldGuide.diff.goodLabel}
+                goodCode={fieldGuide.diff.goodCode}
+                why={fieldGuide.diff.why}
+                lang={fieldGuide.diff.lang}
+              />
+
+              <View style={[styles.calloutBox, { backgroundColor: theme.dangerSoft, borderColor: theme.borderDanger, marginTop: 12, marginBottom: 0 }]}>
+                <AlertTriangle size={14} color={theme.danger} style={{ marginTop: 1 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.calloutLbl, { color: theme.danger }]}>{fieldGuide.warStoryTitle.toUpperCase()}</Text>
+                  <Text style={[styles.calloutTxt, { color: theme.textPrimary }]}>
+                    {fieldGuide.warStory}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.calloutBox, { backgroundColor: theme.warningSoft, borderColor: theme.border, marginTop: 8, marginBottom: 0 }]}>
+                <Sparkles size={14} color={theme.warning} style={{ marginTop: 1 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.calloutLbl, { color: theme.warning }]}>INTERVIEW TRAP</Text>
+                  <Text style={[styles.calloutTxt, { color: theme.textPrimary }]}>
+                    {fieldGuide.interviewTrap}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
         </GlassCard>
       ) : null}
 
@@ -560,6 +595,9 @@ function makeStyles(fonts: FontTokens = FONTS) {
     calloutBox: { flexDirection: 'row', gap: 9, borderRadius: APP_RADIUS.md, borderWidth: 1, padding: 11, marginBottom: 12, alignItems: 'flex-start' },
     calloutLbl: { fontFamily: fonts.monoBold, fontSize: 9, letterSpacing: 0.7, marginBottom: 2 },
     calloutTxt: { fontFamily: fonts.regular, fontSize: 12.6, lineHeight: 18 },
+    guideActionRow: { flexDirection: 'row', gap: 8 },
+    guideToggleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7 },
+    guideToggleText: { fontFamily: fonts.semibold, fontSize: 11.8 },
     subChipRow: { gap: 6, paddingBottom: 10 },
     subChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 10.5, paddingVertical: 5.5 },
     subChipText: { fontFamily: fonts.monoBold, fontSize: 10, letterSpacing: 0.3 },

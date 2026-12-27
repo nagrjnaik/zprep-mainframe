@@ -39,10 +39,10 @@ import { playSound } from '@/services/soundEffects';
 import { useAppStore } from '@/store/useAppStore';
 import { APP_RADIUS } from '@/theme/appTheme';
 import { useResponsiveLayout } from '@/theme/responsive';
-import { FONTS, type FontTokens } from '@/theme/typography';
+import { FONTS, scaleFont, type FontTokens } from '@/theme/typography';
 import type { CardRating, Flashcard, ModuleId } from '@/types/app';
 import { formatDueLabel } from '@/utils/date';
-import { isCardInReviewQueue, previewNextInterval } from '@/utils/spacedReview';
+import { XP_REWARDS, isCardInReviewQueue, previewNextInterval } from '@/utils/spacedReview';
 
 type DeckFilter = ModuleId | 'all' | 'review';
 
@@ -51,8 +51,8 @@ function CardsContent() {
   const params = useLocalSearchParams<{ module?: string; mode?: string }>();
   const insets = useSafeAreaInsets();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
-  const { theme, fonts, state, overall, rateFlashcard, toggleCardBookmark } = useAppStore();
-  const styles = useMemo(() => makeStyles(fonts), [fonts]);
+  const { theme, fonts, fontScale, state, overall, rateFlashcard, toggleCardBookmark } = useAppStore();
+  const styles = useMemo(() => makeStyles(fonts, fontScale), [fonts, fontScale]);
 
   const [filter, setFilter] = useState<DeckFilter>(() => {
     if (params.mode === 'review') return 'review';
@@ -572,7 +572,7 @@ function CardsContent() {
                 >
                   <Text style={{ color: theme.danger, fontFamily: fonts.bold, fontSize: 13 }}>Again</Text>
                   <Text style={{ color: theme.textSecondary, fontFamily: fonts.mono, fontSize: 9.5, marginTop: 1 }}>
-                    Today · +3 XP
+                    Today · {XP_REWARDS.cardAgain} XP
                   </Text>
                 </Pressable>
 
@@ -597,7 +597,7 @@ function CardsContent() {
                 >
                   <Text style={{ color: theme.warning, fontFamily: fonts.bold, fontSize: 13 }}>Hard</Text>
                   <Text style={{ color: theme.textSecondary, fontFamily: fonts.mono, fontSize: 9.5, marginTop: 1 }}>
-                    +{previewNextInterval(currentProgress, 'hard')}d · +6 XP
+                    +{previewNextInterval(currentProgress, 'hard')}d · +{XP_REWARDS.cardHard} XP
                   </Text>
                 </Pressable>
 
@@ -620,7 +620,7 @@ function CardsContent() {
                   >
                     <Text style={{ color: theme.success, fontFamily: fonts.bold, fontSize: 13 }}>Got It</Text>
                     <Text style={{ color: theme.textSecondary, fontFamily: fonts.mono, fontSize: 9.5, marginTop: 1 }}>
-                      +{previewNextInterval(currentProgress, 'good')}d · +10 XP
+                      +{previewNextInterval(currentProgress, 'good')}d · +{XP_REWARDS.cardGood} XP
                     </Text>
                   </Pressable>
                   <CelebrationBurst triggerKey={burstKey} color={theme.success} size={84} />
@@ -700,7 +700,7 @@ export default function CardsScreen() {
   );
 }
 
-function makeStyles(fonts: FontTokens = FONTS) {
+function makeStyles(fonts: FontTokens = FONTS, fontScale: number = 1) {
   return StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
@@ -828,14 +828,14 @@ function makeStyles(fonts: FontTokens = FONTS) {
   },
   promptText: {
     fontFamily: fonts.display,
-    fontSize: 21,
-    lineHeight: 29,
+    fontSize: scaleFont(21, fontScale),
+    lineHeight: scaleFont(29, fontScale),
     letterSpacing: -0.4,
   },
   answerText: {
     fontFamily: fonts.medium,
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: scaleFont(16, fontScale),
+    lineHeight: scaleFont(24, fontScale),
   },
   cardFooter: {
     flexDirection: 'row',

@@ -17,14 +17,15 @@ const INTERVAL_LADDER = [1, 3, 7, 14, 30];
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export const XP_REWARDS = {
-  cardGood: 10,
-  cardHard: 6,
-  cardAgain: 3,
-  mcqCorrect: 15,
-  mcqMiss: 4,
-  noteRead: 12,
-  labComplete: 45,
-  dailyMissionBonus: 30,
+  cardGood: 6,
+  cardHard: 2,
+  cardAgain: 0,
+  mcqCorrect: 10,
+  mcqMiss: 0,
+  noteRead: 8,
+  labComplete: 35,
+  labReplay: 5,
+  dailyMissionBonus: 25,
 } as const;
 
 export interface RankTier {
@@ -34,13 +35,14 @@ export interface RankTier {
   nextXp: number;
 }
 
+// Tuned against full single-pass content (~5,990 XP across 120 guides, 240 cards, 240 MCQs, 34 labs)
 export const RANK_TIERS: RankTier[] = [
-  { level: 1, title: 'Trainee', minXp: 0, nextXp: 150 },
-  { level: 2, title: 'Batch Dev', minXp: 150, nextXp: 400 },
-  { level: 3, title: 'Ops Specialist', minXp: 400, nextXp: 800 },
-  { level: 4, title: 'DB2 Tuner', minXp: 800, nextXp: 1400 },
-  { level: 5, title: 'z/OS Architect', minXp: 1400, nextXp: 2400 },
-  { level: 6, title: 'Principal SME', minXp: 2400, nextXp: 4000 },
+  { level: 1, title: 'Trainee', minXp: 0, nextXp: 350 },
+  { level: 2, title: 'Batch Dev', minXp: 350, nextXp: 1000 },
+  { level: 3, title: 'Ops Specialist', minXp: 1000, nextXp: 2100 },
+  { level: 4, title: 'DB2 Tuner', minXp: 2100, nextXp: 3600 },
+  { level: 5, title: 'z/OS Architect', minXp: 3600, nextXp: 5800 },
+  { level: 6, title: 'Principal SME', minXp: 5800, nextXp: 8500 },
 ];
 
 export function getRankInfo(xp: number): RankTier & { progressPct: number } {
@@ -98,6 +100,7 @@ export function createInitialState(): PersistedAppState {
       themeAccent: 'blue',
       oledBlack: false,
       fontPreset: 'editorial',
+      fontScale: 1,
       hapticsEnabled: true,
       soundsEnabled: true,
     },
@@ -436,6 +439,10 @@ export function validatePersistedState(raw: unknown): PersistedAppState {
       themeAccent,
       oledBlack: Boolean(rawSettings.oledBlack),
       fontPreset,
+      fontScale:
+        typeof rawSettings.fontScale === 'number' && Number.isFinite(rawSettings.fontScale)
+          ? Math.round(Math.max(0.85, Math.min(1.25, rawSettings.fontScale)) * 20) / 20
+          : 1,
       hapticsEnabled: rawSettings.hapticsEnabled !== false,
       soundsEnabled: rawSettings.soundsEnabled !== false,
     },

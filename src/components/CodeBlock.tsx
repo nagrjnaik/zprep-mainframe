@@ -10,6 +10,7 @@ import {
 import { triggerHaptic } from '@/services/haptics';
 import { useAppTheme } from '@/store/useAppStore';
 import { APP_RADIUS } from '@/theme/appTheme';
+import { scaleFont } from '@/theme/typography';
 
 export type CodeLang = 'jcl' | 'cobol' | 'sql' | 'mq' | 'json' | 'cmd';
 
@@ -74,16 +75,20 @@ const KEYWORDS: Record<CodeLang, Set<string>> = {
   sql: new Set([
     'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'INSERT', 'INTO', 'VALUES',
     'UPDATE', 'SET', 'DELETE', 'MERGE', 'MATCHED', 'THEN', 'WHEN', 'JOIN', 'LEFT',
-    'RIGHT', 'INNER', 'ON', 'GROUP', 'BY', 'HAVING', 'ORDER', 'DESC', 'ASC',
-    'FETCH', 'FIRST', 'ROWS', 'ONLY', 'WITH', 'HOLD', 'UR', 'CS', 'RS', 'RR',
-    'AS', 'WITH', 'UNION', 'ALL', 'OVER', 'PARTITION', 'ROW_NUMBER', 'RANK',
-    'DENSE_RANK', 'COALESCE', 'BETWEEN', 'IN', 'IS', 'NULL', 'COMMIT', 'ROLLBACK',
-    'EXEC', 'SQL', 'END-EXEC', 'DECLARE', 'CURSOR', 'FOR', 'OPEN', 'CLOSE',
-    'INCLUDE', 'SQLCA', 'BIND', 'PACKAGE', 'MEMBER', 'OWNER', 'QUALIFIER',
-    'ISOLATION', 'CURRENTDATA', 'VALIDATE', 'RELEASE', 'ACTION', 'REPLACE',
-    'EXPLAIN', 'VERSION', 'AUTO', 'SERVICE', 'TABLE', 'CHAR', 'VARCHAR', 'NOT',
-    'YEAR', 'SUBSTR', 'SQLENCODING', 'DESCRIPTION', 'OPTIMIZE', 'SKIP', 'LOCKED',
-    'DATA',
+    'RIGHT', 'FULL', 'OUTER', 'CROSS', 'INNER', 'ON', 'GROUP', 'BY', 'HAVING',
+    'ORDER', 'DESC', 'ASC', 'FETCH', 'FIRST', 'ROWS', 'ONLY', 'OFFSET', 'WITH',
+    'HOLD', 'UR', 'CS', 'RS', 'RR', 'AS', 'UNION', 'ALL', 'INTERSECT', 'EXCEPT',
+    'OVER', 'PARTITION', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'LAG', 'LEAD',
+    'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'COALESCE', 'NULLIF', 'CASE', 'ELSE',
+    'END', 'BETWEEN', 'IN', 'IS', 'NULL', 'EXISTS', 'LIKE', 'ESCAPE', 'DISTINCT',
+    'CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'TABLE', 'PRIMARY', 'FOREIGN', 'KEY',
+    'DEFAULT', 'CHECK', 'UNIQUE', 'REFERENCES', 'GRANT', 'REVOKE', 'INT',
+    'DECIMAL', 'CHAR', 'VARCHAR', 'DATE', 'TIMESTAMP', 'COMMIT', 'ROLLBACK',
+    'SAVEPOINT', 'EXEC', 'SQL', 'END-EXEC', 'DECLARE', 'CURSOR', 'FOR', 'OPEN',
+    'CLOSE', 'INCLUDE', 'SQLCA', 'BIND', 'PACKAGE', 'MEMBER', 'OWNER',
+    'QUALIFIER', 'ISOLATION', 'CURRENTDATA', 'VALIDATE', 'RELEASE', 'ACTION',
+    'REPLACE', 'EXPLAIN', 'VERSION', 'AUTO', 'SERVICE', 'YEAR', 'SUBSTR',
+    'SQLENCODING', 'DESCRIPTION', 'OPTIMIZE', 'SKIP', 'LOCKED', 'DATA',
   ]),
   mq: new Set([
     'MQCONN', 'MQCONNX', 'MQOPEN', 'MQPUT', 'MQPUT1', 'MQGET', 'MQCMIT', 'MQBACK',
@@ -222,7 +227,7 @@ export const CodeBlock = memo(function CodeBlock({
   showLineNumbers?: boolean;
   compact?: boolean;
 }) {
-  const { theme, fonts } = useAppTheme();
+  const { theme, fonts, fontScale } = useAppTheme();
   const [copied, setCopied] = useState(false);
   const [activeNoteLine, setActiveNoteLine] = useState<number | null>(null);
 
@@ -363,7 +368,14 @@ export const CodeBlock = memo(function CodeBlock({
                 ) : null}
                 <Text
                   selectable={!clickable}
-                  style={[styles.codeText, { fontFamily: fonts.mono, fontSize: compact ? 11 : 11.5 }]}
+                  style={[
+                    styles.codeText,
+                    {
+                      fontFamily: fonts.mono,
+                      fontSize: scaleFont(compact ? 11 : 11.5, fontScale),
+                      lineHeight: scaleFont(compact ? 16.5 : 17.5, fontScale),
+                    },
+                  ]}
                 >
                   {tokens.map((tok, tIdx) => (
                     <Text
@@ -421,7 +433,7 @@ export const BeforeAfterDiff = memo(function BeforeAfterDiff({
   why: string;
   lang: CodeLang;
 }) {
-  const { theme, fonts } = useAppTheme();
+  const { theme, fonts, fontScale } = useAppTheme();
   const [view, setView] = useState<'bad' | 'good'>('bad');
 
   return (
@@ -486,7 +498,7 @@ export const BeforeAfterDiff = memo(function BeforeAfterDiff({
         compact
       />
 
-      <Text style={[styles.diffWhy, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
+      <Text style={[styles.diffWhy, { color: theme.textSecondary, fontFamily: fonts.regular, fontSize: scaleFont(12.2, fontScale), lineHeight: scaleFont(17.5, fontScale) }]}>
         {why}
       </Text>
     </View>

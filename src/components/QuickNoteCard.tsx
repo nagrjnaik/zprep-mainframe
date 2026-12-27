@@ -1,21 +1,24 @@
 import {
   Bookmark,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Lightbulb,
+  MessageSquareText,
   TriangleAlert,
 } from 'lucide-react-native';
 import React, { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CodeBlock } from '@/components/CodeBlock';
 import { CelebrationBurst, GlassCard } from '@/components/ui/FrostedPrimitives';
-import { inferNoteLevel } from '@/data/fieldGuides';
 import { getModuleById } from '@/data/studyRepository';
 import { triggerHaptic } from '@/services/haptics';
 import { useAppStore } from '@/store/useAppStore';
 import { APP_RADIUS } from '@/theme/appTheme';
+import { scaleFont } from '@/theme/typography';
 import type { QuickNote } from '@/types/app';
+import { XP_REWARDS } from '@/utils/spacedReview';
 
 export const QuickNoteCard = memo(function QuickNoteCard({
   note,
@@ -26,7 +29,8 @@ export const QuickNoteCard = memo(function QuickNoteCard({
   defaultExpanded?: boolean;
   showModuleBadge?: boolean;
 }) {
-  const { theme, fonts, state, toggleNoteRead, toggleNoteRevision } = useAppStore();
+  const { theme, fonts, fontScale, state, toggleNoteRead, toggleNoteRevision } = useAppStore();
+  const s = (n: number) => scaleFont(n, fontScale);
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [burstKey, setBurstKey] = useState(0);
 
@@ -34,12 +38,6 @@ export const QuickNoteCard = memo(function QuickNoteCard({
   const isRead = Boolean(progress?.read);
   const isRevision = Boolean(progress?.markedForRevision);
   const mod = getModuleById(note.moduleId);
-  const level = inferNoteLevel(note.id, note.subtopic);
-
-  const levelColor =
-    level === 'senior' ? theme.warning : level === 'mid' ? theme.primary : theme.success;
-  const levelBg =
-    level === 'senior' ? theme.warningSoft : level === 'mid' ? theme.primarySoft : theme.successSoft;
 
   return (
     <GlassCard
@@ -63,11 +61,6 @@ export const QuickNoteCard = memo(function QuickNoteCard({
                 </Text>
               </View>
             ) : null}
-            <View style={[styles.chip, { backgroundColor: levelBg }]}>
-              <Text style={[styles.chipText, { color: levelColor, fontFamily: fonts.monoBold }]}>
-                {level === 'senior' ? '4–6 YR' : level === 'mid' ? '1–3 YR' : 'STARTER'}
-              </Text>
-            </View>
             <View style={[styles.chip, { backgroundColor: theme.glassFillInset }]}>
               <Text style={[styles.chipText, { color: theme.textSecondary, fontFamily: fonts.monoBold }]}>
                 {note.subtopic}
@@ -117,7 +110,7 @@ export const QuickNoteCard = memo(function QuickNoteCard({
                   }
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={isRead ? 'Mark unread' : 'Mark note read (+12 XP)'}
+                accessibilityLabel={isRead ? 'Mark unread' : `Mark note read (+${XP_REWARDS.noteRead} XP)`}
                 style={[
                   styles.miniIconBtn,
                   { backgroundColor: isRead ? theme.successSoft : theme.glassFillInset },
@@ -133,10 +126,10 @@ export const QuickNoteCard = memo(function QuickNoteCard({
           </View>
         </View>
 
-        <Text style={[styles.title, { color: theme.textPrimary, fontFamily: fonts.display }]}>
+        <Text style={[styles.title, { color: theme.textPrimary, fontFamily: fonts.display, fontSize: s(17), lineHeight: s(22) }]}>
           {note.title}
         </Text>
-        <Text style={[styles.summary, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
+        <Text style={[styles.summary, { color: theme.textSecondary, fontFamily: fonts.regular, fontSize: s(13.5), lineHeight: s(19) }]}>
           {note.summary}
         </Text>
 
@@ -144,7 +137,7 @@ export const QuickNoteCard = memo(function QuickNoteCard({
           <Text style={[styles.expandHintText, { color: theme.primary, fontFamily: fonts.semibold }]}>
             {expanded
               ? 'Hide details'
-              : `Open guide · ${note.bullets.length} pts${note.syntax?.length ? ` · ${note.syntax.length} code` : ''}`}
+              : `Open guide · ${note.bullets.length} pts${note.syntax?.length ? ` · ${note.syntax.length} code` : ''}${note.interviewQA?.length ? ` · ${note.interviewQA.length} Q&A` : ''}`}
           </Text>
           {expanded ? (
             <ChevronUp size={15} color={theme.primary} />
@@ -156,11 +149,30 @@ export const QuickNoteCard = memo(function QuickNoteCard({
 
       {expanded ? (
         <View style={[styles.body, { borderTopColor: theme.borderSubtle }]}>
+          {note.howItWorks ? (
+            <View
+              style={[
+                styles.howBox,
+                { backgroundColor: theme.glassFillInset, borderColor: theme.borderSubtle },
+              ]}
+            >
+              <View style={styles.howHeader}>
+                <BookOpen size={13} color={mod.accentTint} />
+                <Text style={[styles.howLabel, { color: mod.accentTint, fontFamily: fonts.monoBold }]}>
+                  HOW IT ACTUALLY WORKS
+                </Text>
+              </View>
+              <Text style={[styles.howText, { color: theme.textPrimary, fontFamily: fonts.regular, fontSize: s(13.2), lineHeight: s(20) }]}>
+                {note.howItWorks}
+              </Text>
+            </View>
+          ) : null}
+
           <View style={styles.bulletList}>
             {note.bullets.map((bullet, idx) => (
               <View key={`${note.id}-b-${idx}`} style={styles.bulletRow}>
                 <View style={[styles.bulletDot, { backgroundColor: mod.accentTint }]} />
-                <Text style={[styles.bulletText, { color: theme.textPrimary, fontFamily: fonts.regular }]}>
+                <Text style={[styles.bulletText, { color: theme.textPrimary, fontFamily: fonts.regular, fontSize: s(13.5), lineHeight: s(19.5) }]}>
                   {bullet}
                 </Text>
               </View>
@@ -217,16 +229,43 @@ export const QuickNoteCard = memo(function QuickNoteCard({
                       </Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.pitfallName, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
+                      <Text style={[styles.pitfallName, { color: theme.textPrimary, fontFamily: fonts.semibold, fontSize: s(12.5) }]}>
                         {item.name}
                       </Text>
-                      <Text style={[styles.pitfallDetail, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
+                      <Text style={[styles.pitfallDetail, { color: theme.textSecondary, fontFamily: fonts.regular, fontSize: s(12), lineHeight: s(17) }]}>
                         {item.detail}
                       </Text>
                     </View>
                   </View>
                 );
               })}
+            </View>
+          ) : null}
+
+          {note.interviewQA && note.interviewQA.length > 0 ? (
+            <View style={styles.qaWrap}>
+              <View style={styles.pitfallHeader}>
+                <MessageSquareText size={14} color={theme.primary} />
+                <Text style={[styles.pitfallHeading, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
+                  How to Explain in an Interview
+                </Text>
+              </View>
+              {note.interviewQA.map((qa, idx) => (
+                <View
+                  key={`${note.id}-qa-${idx}`}
+                  style={[
+                    styles.qaCard,
+                    { backgroundColor: theme.glassFillInset, borderColor: theme.borderSubtle },
+                  ]}
+                >
+                  <Text style={[styles.qaQ, { color: theme.primary, fontFamily: fonts.semibold, fontSize: s(12.8), lineHeight: s(18) }]}>
+                    Q{idx + 1}. {qa.q}
+                  </Text>
+                  <Text style={[styles.qaA, { color: theme.textPrimary, fontFamily: fonts.regular, fontSize: s(12.8), lineHeight: s(19) }]}>
+                    {qa.a}
+                  </Text>
+                </View>
+              ))}
             </View>
           ) : null}
 
@@ -238,7 +277,7 @@ export const QuickNoteCard = memo(function QuickNoteCard({
               ]}
             >
               <Lightbulb size={15} color={theme.primary} style={{ marginTop: 1 }} />
-              <Text style={[styles.tipText, { color: theme.textPrimary, fontFamily: fonts.medium }]}>
+              <Text style={[styles.tipText, { color: theme.textPrimary, fontFamily: fonts.medium, fontSize: s(12.5), lineHeight: s(18) }]}>
                 {note.tip}
               </Text>
             </View>
@@ -280,6 +319,24 @@ const styles = StyleSheet.create({
   bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
   bulletDot: { width: 5, height: 5, borderRadius: 2.5, marginTop: 7 },
   bulletText: { flex: 1, fontSize: 13.5, lineHeight: 19.5 },
+  howBox: {
+    borderRadius: APP_RADIUS.md,
+    borderWidth: 1,
+    padding: 12,
+    gap: 6,
+  },
+  howHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  howLabel: { fontSize: 9.2, letterSpacing: 0.7 },
+  howText: { fontSize: 13.2, lineHeight: 20 },
+  qaWrap: { gap: 8 },
+  qaCard: {
+    borderRadius: APP_RADIUS.sm,
+    borderWidth: 1,
+    padding: 11,
+    gap: 5,
+  },
+  qaQ: { fontSize: 12.8, lineHeight: 18 },
+  qaA: { fontSize: 12.8, lineHeight: 19 },
   syntaxWrap: { gap: 10 },
   pitfallsWrap: { gap: 7 },
   pitfallHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },

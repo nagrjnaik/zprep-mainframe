@@ -6,6 +6,7 @@ export type ModuleId =
   | 'jcl'
   | 'cobol'
   | 'db2'
+  | 'sql'
   | 'mq'
   | 'apis'
   | 'schedulers'
@@ -37,15 +38,22 @@ export interface ReferenceCodeItem {
   severity: Severity;
 }
 
+export interface InterviewQA {
+  q: string;
+  a: string;
+}
+
 export interface QuickNote {
   id: string;
   moduleId: ModuleId;
   subtopic: string;
   title: string;
   summary: string;
+  howItWorks?: string;
   bullets: string[];
   syntax?: CodeSnippet[];
   pitfalls?: ReferenceCodeItem[];
+  interviewQA?: InterviewQA[];
   tip?: string;
 }
 
@@ -138,6 +146,7 @@ export interface AppSettings {
   themeAccent: ThemeAccent;
   oledBlack: boolean;
   fontPreset: FontPreset;
+  fontScale: number;
   hapticsEnabled: boolean;
   soundsEnabled: boolean;
 }

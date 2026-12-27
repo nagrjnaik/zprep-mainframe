@@ -20,7 +20,7 @@ import {
 import { setHapticsEnabled } from '@/services/haptics';
 import { setSoundsEnabled } from '@/services/soundEffects';
 import { buildThemePalette, type ThemePalette } from '@/theme/appTheme';
-import { buildFontTokens, type FontTokens } from '@/theme/typography';
+import { buildFontTokens, clampFontScale, type FontTokens } from '@/theme/typography';
 import type {
   AppSettings,
   CardProgress,
@@ -89,11 +89,13 @@ export interface OverallMetrics {
   cardsDue: number;
   cardsMissed: number;
   cardsBookmarked: number;
+  cardsQueued: number;
   mcqsTotal: number;
   mcqsAttempted: number;
   mcqsCorrect: number;
   mcqsFlagged: number;
   mcqsBookmarked: number;
+  mcqsQueued: number;
   accuracyPct: number | null;
   masteryPct: number;
   streakDays: number;
@@ -114,12 +116,14 @@ interface AppStoreValue {
   state: PersistedAppState;
   theme: ThemePalette;
   fonts: FontTokens;
+  fontScale: number;
   overall: OverallMetrics;
   moduleMetrics: Record<ModuleId, ModuleSummaryMetrics>;
   setThemeMode: (mode: ThemeMode) => void;
   setThemeAccent: (accent: ThemeAccent) => void;
   toggleOledBlack: (enabled: boolean) => void;
   setFontPreset: (preset: FontPreset) => void;
+  setFontScale: (scale: number) => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
   setHaptics: (enabled: boolean) => void;
   setSounds: (enabled: boolean) => void;
@@ -131,6 +135,9 @@ interface AppStoreValue {
   submitMcqAnswer: (mcqId: string, selectedIndex: number, isCorrect: boolean) => McqProgress;
   toggleMcqBookmark: (mcqId: string) => void;
   clearMcqFlag: (mcqId: string) => void;
+  resetReviewCards: () => void;
+  resetReviewMcqs: () => void;
+  resetReviewNotes: () => void;
   toggleNoteRead: (noteId: string) => void;
   toggleNoteRevision: (noteId: string) => void;
   completeLab: (labId: string) => boolean;
@@ -227,6 +234,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [mutateState]
   );
   const setFontPreset = useCallback((fontPreset: FontPreset) => updateSettings({ fontPreset }), [updateSettings]);
+  const setFontScale = useCallback(
+    (scale: number) => updateSettings({ fontScale: clampFontScale(scale) }),
+    [updateSettings]
+  );
   const updateProfile = useCallback(
     (patch: Partial<UserProfile>) =>
       mutateState((prev) => ({
@@ -339,6 +350,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearCardReviewFlag = useCallback(
     (cardId: string) => {
+      const todayKey = getLocalDateKey();
       mutateState((prev) => {
         const cur = prev.cardProgress[cardId];
         if (!cur) return prev;
@@ -346,7 +358,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           cardProgress: {
             ...prev.cardProgress,
-            [cardId]: { ...cur, needsReview: false, bookmarked: false },
+            [cardId]: {
+              ...cur,
+              needsReview: false,
+              bookmarked: false,
+              nextDueDate: isDueOnOrBefore(cur.nextDueDate, todayKey) ? null : cur.nextDueDate,
+            },
           },
         };
       });
@@ -403,6 +420,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearMcqFlag = useCallback(
     (mcqId: string) => {
+      const todayKey = getLocalDateKey();
       mutateState((prev) => {
         const cur = prev.mcqProgress[mcqId];
         if (!cur) return prev;
@@ -410,13 +428,66 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           mcqProgress: {
             ...prev.mcqProgress,
-            [mcqId]: { ...cur, flaggedForReview: false, bookmarked: false },
+            [mcqId]: {
+              ...cur,
+              flaggedForReview: false,
+              bookmarked: false,
+              nextDueDate: isDueOnOrBefore(cur.nextDueDate, todayKey) ? null : cur.nextDueDate,
+            },
           },
         };
       });
     },
     [mutateState]
   );
+
+  const resetReviewCards = useCallback(() => {
+    const todayKey = getLocalDateKey();
+    mutateState((prev) => {
+      const next: Record<string, CardProgress> = { ...prev.cardProgress };
+      for (const [id, cur] of Object.entries(next)) {
+        if (cur.needsReview || cur.bookmarked || isDueOnOrBefore(cur.nextDueDate, todayKey)) {
+          next[id] = {
+            ...cur,
+            needsReview: false,
+            bookmarked: false,
+            nextDueDate: isDueOnOrBefore(cur.nextDueDate, todayKey) ? null : cur.nextDueDate,
+          };
+        }
+      }
+      return { ...prev, cardProgress: next };
+    });
+  }, [mutateState]);
+
+  const resetReviewMcqs = useCallback(() => {
+    const todayKey = getLocalDateKey();
+    mutateState((prev) => {
+      const next: Record<string, McqProgress> = { ...prev.mcqProgress };
+      for (const [id, cur] of Object.entries(next)) {
+        if (cur.flaggedForReview || cur.bookmarked || isDueOnOrBefore(cur.nextDueDate, todayKey)) {
+          next[id] = {
+            ...cur,
+            flaggedForReview: false,
+            bookmarked: false,
+            nextDueDate: isDueOnOrBefore(cur.nextDueDate, todayKey) ? null : cur.nextDueDate,
+          };
+        }
+      }
+      return { ...prev, mcqProgress: next };
+    });
+  }, [mutateState]);
+
+  const resetReviewNotes = useCallback(() => {
+    mutateState((prev) => {
+      const next: Record<string, NoteProgress> = { ...prev.noteProgress };
+      for (const [id, cur] of Object.entries(next)) {
+        if (cur.markedForRevision) {
+          next[id] = { ...cur, markedForRevision: false };
+        }
+      }
+      return { ...prev, noteProgress: next };
+    });
+  }, [mutateState]);
 
   const toggleNoteRead = useCallback(
     (noteId: string) => {
@@ -440,7 +511,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           },
           stats: {
             ...prev.stats,
-            xp: prev.stats.xp + (markingRead ? XP_REWARDS.noteRead : 0),
+            xp: prev.stats.xp + (markingRead && !cur.lastReadAt ? XP_REWARDS.noteRead : 0),
           },
         };
       });
@@ -460,7 +531,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           completedLabIds: exists ? prev.completedLabIds : [...prev.completedLabIds, labId],
           stats: {
             ...nextStats,
-            xp: nextStats.xp + (exists ? 10 : XP_REWARDS.labComplete),
+            xp: nextStats.xp + (exists ? XP_REWARDS.labReplay : XP_REWARDS.labComplete),
           },
         };
       });
@@ -537,10 +608,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     let cardsDue = 0;
     let cardsMissed = 0;
     let cardsBookmarked = 0;
+    let cardsQueued = 0;
     let mcqsAttempted = 0;
     let mcqsCorrect = 0;
     let mcqsFlagged = 0;
     let mcqsBookmarked = 0;
+    let mcqsQueued = 0;
+    let totalMcqsMastered = 0;
     let totalAttempts = 0;
     let totalCorrect = 0;
     let reviewQueueTotal = 0;
@@ -574,23 +648,31 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           if (isDueOnOrBefore(cp.nextDueDate, todayKey) || cp.needsReview) mCardsDue++;
           mCardsAttempts += cp.reviews;
           mCardsCorrect += cp.correctCount;
-          if (isCardInReviewQueue(cp, todayKey)) reviewQueueTotal++;
+          if (isCardInReviewQueue(cp, todayKey)) {
+            cardsQueued++;
+            reviewQueueTotal++;
+          }
         }
       }
 
       let mMcqsAttempted = 0;
       let mMcqsCorrectTotal = 0;
       let mMcqsFlagged = 0;
+      let mMcqsMastered = 0;
       let mMcqsTotalAttempts = 0;
       for (const q of mcqs) {
         const qp = state.mcqProgress[q.id];
         if (qp) {
           if (qp.attempts > 0) mMcqsAttempted++;
           if (qp.flaggedForReview) mMcqsFlagged++;
+          if (qp.correctCount > 0 && !qp.flaggedForReview) mMcqsMastered++;
           if (qp.bookmarked) mcqsBookmarked++;
           mMcqsTotalAttempts += qp.attempts;
           mMcqsCorrectTotal += qp.correctCount;
-          if (isMcqInReviewQueue(qp, todayKey)) reviewQueueTotal++;
+          if (isMcqInReviewQueue(qp, todayKey)) {
+            mcqsQueued++;
+            reviewQueueTotal++;
+          }
         }
       }
 
@@ -602,16 +684,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       mcqsAttempted += mMcqsAttempted;
       mcqsCorrect += mMcqsCorrectTotal;
       mcqsFlagged += mMcqsFlagged;
+      totalMcqsMastered += mMcqsMastered;
       totalAttempts += mCardsAttempts + mMcqsTotalAttempts;
       totalCorrect += mCardsCorrect + mMcqsCorrectTotal;
       reviewQueueTotal += mNotesRev;
 
       const modDenom = notes.length + cards.length + mcqs.length;
-      const modMcqsMastered = mcqs.filter((q) => {
-        const qp = state.mcqProgress[q.id];
-        return qp && qp.correctCount > 0 && !qp.flaggedForReview;
-      }).length;
-      const modDone = mNotesRead + mCardsMastered + modMcqsMastered;
+      const modDone = mNotesRead + mCardsMastered + mMcqsMastered;
       const masteryPct = modDenom > 0 ? Math.round((modDone / modDenom) * 100) : 0;
       const modAttempts = mCardsAttempts + mMcqsTotalAttempts;
       const modCorrect = mCardsCorrect + mMcqsCorrectTotal;
@@ -637,10 +716,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     const totalItems = ALL_NOTES.length + ALL_FLASHCARDS.length + ALL_MCQS.length;
-    const totalMcqsMastered = ALL_MCQS.filter((q) => {
-      const qp = state.mcqProgress[q.id];
-      return qp && qp.correctCount > 0 && !qp.flaggedForReview;
-    }).length;
     const todayAct = state.stats.activityByDate[todayKey];
     const todayTotal = (todayAct?.cardsReviewed ?? 0) + (todayAct?.mcqsAnswered ?? 0);
 
@@ -672,11 +747,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         cardsDue,
         cardsMissed,
         cardsBookmarked,
+        cardsQueued,
         mcqsTotal: ALL_MCQS.length,
         mcqsAttempted,
         mcqsCorrect,
         mcqsFlagged,
         mcqsBookmarked,
+        mcqsQueued,
         accuracyPct: totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : null,
         masteryPct: totalItems > 0 ? Math.round(((notesRead + cardsMastered + totalMcqsMastered) / totalItems) * 100) : 0,
         streakDays: getDisplayStreak(state.stats, todayKey),
@@ -694,18 +771,22 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [state.cardProgress, state.completedLabIds.length, state.dailyMissionDate, state.mcqProgress, state.noteProgress, state.stats]);
 
+  const fontScale = clampFontScale(state.settings.fontScale ?? 1);
+
   const value = useMemo<AppStoreValue>(
     () => ({
       hydrated,
       state,
       theme,
       fonts,
+      fontScale,
       overall,
       moduleMetrics,
       setThemeMode,
       setThemeAccent,
       toggleOledBlack,
       setFontPreset,
+      setFontScale,
       updateProfile,
       setHaptics,
       setSounds,
@@ -717,6 +798,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       submitMcqAnswer,
       toggleMcqBookmark,
       clearMcqFlag,
+      resetReviewCards,
+      resetReviewMcqs,
+      resetReviewNotes,
       toggleNoteRead,
       toggleNoteRevision,
       completeLab,
@@ -727,10 +811,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [
       clearCardReviewFlag,
       clearMcqFlag,
+      resetReviewCards,
+      resetReviewMcqs,
+      resetReviewNotes,
       completeDailyMission,
       completeLab,
       exportProgressJson,
       fonts,
+      fontScale,
       hydrated,
       moduleMetrics,
       overall,
@@ -739,6 +827,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       reviewFlashcard,
       setDailyGoal,
       setFontPreset,
+      setFontScale,
       setHaptics,
       setSounds,
       setThemeAccent,
@@ -766,7 +855,7 @@ export function useAppStore(): AppStoreValue {
   return ctx;
 }
 
-export function useAppTheme(): { theme: ThemePalette; fonts: FontTokens } {
-  const { theme, fonts } = useAppStore();
-  return { theme, fonts };
+export function useAppTheme(): { theme: ThemePalette; fonts: FontTokens; fontScale: number } {
+  const { theme, fonts, fontScale } = useAppStore();
+  return { theme, fonts, fontScale };
 }

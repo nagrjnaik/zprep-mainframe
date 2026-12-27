@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Flame,
   GitCompare,
-  RotateCcw,
   Search,
   Settings,
   ShieldAlert,
@@ -42,6 +41,7 @@ import { APP_RADIUS } from '@/theme/appTheme';
 import { useResponsiveLayout } from '@/theme/responsive';
 import { FONTS, type FontTokens } from '@/theme/typography';
 import { formatReadableDate } from '@/utils/date';
+import { XP_REWARDS } from '@/utils/spacedReview';
 
 function pickDailyIncident(todayKey: string, completedIds: string[]) {
   const unsolved = INCIDENT_LABS.filter((l) => !completedIds.includes(l.id));
@@ -59,7 +59,8 @@ function DashboardContent() {
 
   const dockClearance = Math.max(10, insets.bottom + 8) + 64 + 18;
   const dailyPct = Math.min(100, Math.round((overall.todayTotal / Math.max(1, overall.dailyGoal)) * 100));
-  const hasWeakItems = overall.cardsMissed > 0 || overall.mcqsFlagged > 0 || overall.reviewQueueTotal > 0;
+  const weakCount = overall.cardsMissed + overall.mcqsFlagged;
+  const hasWeakItems = weakCount > 0 || overall.reviewQueueTotal > 0;
 
   const dailyLab = useMemo(
     () => pickDailyIncident(overall.todayKey, state.completedLabIds),
@@ -230,7 +231,7 @@ function DashboardContent() {
 
             <View style={styles.ctaRow}>
               <GlassPillButton
-                label={overall.dailyMissionDoneToday ? 'Daily Sprint Done' : '5-Q Daily Sprint (+30)'}
+                label={overall.dailyMissionDoneToday ? 'Daily Sprint Done' : `5-Q Daily Sprint (+${XP_REWARDS.dailyMissionBonus})`}
                 variant={overall.dailyMissionDoneToday ? 'success' : 'primary'}
                 fullWidth
                 icon={<Zap size={15} color="#FFFFFF" />}
@@ -238,7 +239,7 @@ function DashboardContent() {
               />
               <GlassPillButton
                 label={hasWeakItems ? `Review (${overall.reviewQueueTotal})` : 'Cards'}
-                variant="glass"
+                variant={weakCount > 0 ? 'danger' : 'glass'}
                 onPress={() => router.push(hasWeakItems ? '/review' : '/cards')}
               />
             </View>
@@ -282,7 +283,7 @@ function DashboardContent() {
                 triggerHaptic('tick');
                 router.push({ pathname: '/labs', params: { tab: 'workbench', tool: 'comp3' } });
               }}
-              style={[styles.toolTile, { backgroundColor: theme.card, borderColor: theme.border }]}
+              style={[styles.toolTile, { backgroundColor: theme.card, borderColor: theme.border, elevation: theme.isOled ? 0 : 2 }]}
             >
               <Binary size={17} color={theme.primary} />
               <Text style={[styles.toolName, { color: theme.textPrimary }]}>COMP-3 Lab</Text>
@@ -293,7 +294,7 @@ function DashboardContent() {
                 triggerHaptic('tick');
                 router.push({ pathname: '/labs', params: { tab: 'workbench', tool: 'cond' } });
               }}
-              style={[styles.toolTile, { backgroundColor: theme.card, borderColor: theme.border }]}
+              style={[styles.toolTile, { backgroundColor: theme.card, borderColor: theme.border, elevation: theme.isOled ? 0 : 2 }]}
             >
               <GitCompare size={17} color="#5856D6" />
               <Text style={[styles.toolName, { color: theme.textPrimary }]}>COND= Sim</Text>
@@ -304,7 +305,7 @@ function DashboardContent() {
                 triggerHaptic('tick');
                 router.push({ pathname: '/labs', params: { tab: 'decoder' } });
               }}
-              style={[styles.toolTile, { backgroundColor: theme.card, borderColor: theme.border }]}
+              style={[styles.toolTile, { backgroundColor: theme.card, borderColor: theme.border, elevation: theme.isOled ? 0 : 2 }]}
             >
               <TerminalSquare size={17} color="#1B9A72" />
               <Text style={[styles.toolName, { color: theme.textPrimary }]}>Decoder</Text>
@@ -312,42 +313,10 @@ function DashboardContent() {
             </Pressable>
           </View>
 
-          {/* Weak / Missed Alert */}
-          {overall.cardsMissed > 0 || overall.mcqsFlagged > 0 ? (
-            <GlassCard borderColor={theme.borderDanger} padding={13} style={styles.weakCard}>
-              <View style={styles.weakRow}>
-                <View style={[styles.weakIconWrap, { backgroundColor: theme.dangerSoft }]}>
-                  <RotateCcw size={16} color={theme.danger} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.weakTitle, { color: theme.textPrimary }]}>
-                    {overall.cardsMissed + overall.mcqsFlagged} weak items queued
-                  </Text>
-                  <Text style={[styles.weakDesc, { color: theme.textSecondary }]}>
-                    {overall.cardsMissed} cards · {overall.mcqsFlagged} flagged MCQs
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => {
-                    triggerHaptic('tick');
-                    router.push(
-                      overall.cardsMissed >= overall.mcqsFlagged && overall.cardsMissed > 0
-                        ? { pathname: '/cards', params: { mode: 'review' } }
-                        : { pathname: '/quiz', params: { mode: 'review' } }
-                    );
-                  }}
-                  style={[styles.weakBtn, { backgroundColor: theme.danger }]}
-                >
-                  <Text style={styles.weakBtnText}>Drill</Text>
-                </Pressable>
-              </View>
-            </GlassCard>
-          ) : null}
-
           {/* Modules Section */}
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
-              7 Mastery Tracks
+              {MODULES.length} Mastery Tracks
             </Text>
             <Text style={[styles.sectionMeta, { color: theme.textSecondary }]}>
               {overall.notesTotal + overall.cardsTotal + overall.mcqsTotal} ITEMS · {INCIDENT_LABS.length} LABS
@@ -357,7 +326,6 @@ function DashboardContent() {
           <View style={styles.moduleList}>
             {MODULES.map((mod) => {
               const m = moduleMetrics[mod.id];
-              const isGrouped = mod.id === 'schedulers' || mod.id === 'scm';
               const modLabCount = LAB_COUNT_BY_MODULE[mod.id] ?? 0;
               return (
                 <Pressable
@@ -401,16 +369,6 @@ function DashboardContent() {
                         <ChevronRight size={16} color={theme.textMuted} />
                       </View>
                     </View>
-
-                    {isGrouped ? (
-                      <View style={styles.subtopicPills}>
-                        {mod.subtopics.map((st) => (
-                          <View key={st} style={[styles.subtopicPill, { backgroundColor: theme.glassFillInset }]}>
-                            <Text style={[styles.subtopicPillText, { color: theme.textSecondary }]}>{st}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
 
                     <View style={[styles.barTrack, { backgroundColor: theme.glassFillInset, marginTop: 11 }]}>
                       <View
@@ -481,17 +439,10 @@ function makeStyles(fonts: FontTokens = FONTS) {
     caseTitle: { fontFamily: fonts.display, fontSize: 16.5, letterSpacing: -0.3 },
     caseDesc: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18 },
     goBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-    toolStrip: { flexDirection: 'row', gap: 9, marginBottom: 14 },
-    toolTile: { flex: 1, borderRadius: APP_RADIUS.lg, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 10, gap: 4, elevation: 2 },
+    toolStrip: { flexDirection: 'row', gap: 9, marginBottom: 16 },
+    toolTile: { flex: 1, borderRadius: APP_RADIUS.lg, borderWidth: 1, paddingVertical: 11, paddingHorizontal: 10, gap: 4 },
     toolName: { fontFamily: fonts.semibold, fontSize: 12.5 },
     toolSub: { fontFamily: fonts.mono, fontSize: 9.5 },
-    weakCard: { marginBottom: 16 },
-    weakRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-    weakIconWrap: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-    weakTitle: { fontFamily: fonts.semibold, fontSize: 13.5 },
-    weakDesc: { fontFamily: fonts.regular, fontSize: 12 },
-    weakBtn: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
-    weakBtnText: { fontFamily: fonts.semibold, fontSize: 12, color: '#FFFFFF' },
     sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, paddingHorizontal: 2 },
     sectionTitle: { fontFamily: fonts.display, fontSize: 21, letterSpacing: -0.5 },
     sectionMeta: { fontFamily: fonts.monoBold, fontSize: 9.5, letterSpacing: 0.6, fontVariant: ['tabular-nums'] },
@@ -505,9 +456,6 @@ function makeStyles(fonts: FontTokens = FONTS) {
     modSubtitle: { fontFamily: fonts.regular, fontSize: 12.2, marginTop: 1 },
     modPctCol: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     modPct: { fontFamily: fonts.monoBold, fontSize: 12, fontVariant: ['tabular-nums'] },
-    subtopicPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 9 },
-    subtopicPill: { borderRadius: 999, paddingHorizontal: 8.5, paddingVertical: 3 },
-    subtopicPillText: { fontFamily: fonts.mono, fontSize: 9.8 },
     modMetaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 7 },
     modMetaText: { fontFamily: fonts.mono, fontSize: 10.2, fontVariant: ['tabular-nums'] },
     modAccText: { fontFamily: fonts.monoBold, fontSize: 10.2, fontVariant: ['tabular-nums'] },

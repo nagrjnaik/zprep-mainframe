@@ -56,7 +56,9 @@ export function searchNotes(items: QuickNote[], query: string): QuickNote[] {
   return items.filter((n) => {
     if (n.title.toLowerCase().includes(q)) return true;
     if (n.summary.toLowerCase().includes(q)) return true;
+    if (n.howItWorks?.toLowerCase().includes(q)) return true;
     if (n.subtopic.toLowerCase().includes(q)) return true;
+    if (n.interviewQA?.some((qa) => qa.q.toLowerCase().includes(q) || qa.a.toLowerCase().includes(q))) return true;
     if (n.bullets.some((b) => b.toLowerCase().includes(q))) return true;
     if (n.syntax?.some((s) => s.label.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))) return true;
     if (

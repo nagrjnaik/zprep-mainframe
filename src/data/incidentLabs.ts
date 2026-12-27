@@ -1488,6 +1488,205 @@ LQ,JOB=PAYDLY05              * Confirm move REQ -> RDY -> ACT`,
   DBR: matching DB2 Option binds -> AUDIT (RC=0) -> FREEZE -> INSTALL`,
     postMortem: 'Whenever a shared copybook changes, bundle every Impact Analysis hit (COB + DBR) together and require clean AUDIT before FREEZE.',
   },
+  // SQL Query Labs (4 verified cases)
+  {
+    id: 'lab-sql-1',
+    moduleId: 'sql',
+    level: 'mid',
+    timeStamp: '09:15 AM',
+    title: 'NOT IN Returning Zero Rows',
+    severity: 'SEV-1',
+    brief: 'A daily compliance report suddenly returned 0 rows with SQLCODE 0 after one NULL CUST_ID entered PROD.BLACKLIST.',
+    artifactLabel: 'SQL · COMPLIANCE QUERY',
+    lang: 'sql',
+    code: `SELECT c.CUST_ID, c.CUST_NAME
+  FROM PROD.CUSTOMER c
+ WHERE c.CUST_ID NOT IN (
+         SELECT b.CUST_ID FROM PROD.BLACKLIST b
+       );`,
+    suspectLine: 3,
+    suspectPrompt: 'Tap the line causing every row to be silently filtered out.',
+    suspectHint: 'Which operator collapses to UNKNOWN when even one NULL enters the list?',
+    suspectExplain: 'NOT IN expands to <> val1 AND <> NULL, which evaluates to UNKNOWN—excluding every customer silently with no SQL error.',
+    fixPrompt: 'Choose the safest production fix.',
+    options: [
+      {
+        label: 'Replace NOT IN with NOT EXISTS (SELECT 1 FROM PROD.BLACKLIST b WHERE b.CUST_ID = c.CUST_ID)',
+        detail: 'Completely immune to NULLs and short-circuits on first match',
+        isCorrect: true,
+        feedback: 'Spot on! NOT EXISTS is the ANSI/Db2 gold standard for safe anti-joins.',
+      },
+      {
+        label: 'Add DISTINCT inside the subquery',
+        detail: 'Deduplicate blacklist values before comparing',
+        isCorrect: false,
+        feedback: 'DISTINCT still keeps one NULL row, so NOT IN still returns 0 rows.',
+      },
+      {
+        label: 'Wrap the outer SELECT in COALESCE',
+        detail: 'Replace NULL outputs with empty string',
+        isCorrect: false,
+        feedback: 'Zero rows are returned before SELECT even executes.',
+      },
+    ],
+    fixSnippetLabel: 'SAFE ANTI-JOIN',
+    fixSnippet: `SELECT c.CUST_ID, c.CUST_NAME
+  FROM PROD.CUSTOMER c
+ WHERE NOT EXISTS (
+   SELECT 1 FROM PROD.BLACKLIST b
+    WHERE b.CUST_ID = c.CUST_ID
+ );`,
+    postMortem: 'Never trust NOT IN against a nullable subquery column. Prefer NOT EXISTS (or add WHERE b.CUST_ID IS NOT NULL).',
+  },
+  {
+    id: 'lab-sql-2',
+    moduleId: 'sql',
+    level: 'starter',
+    timeStamp: '11:08 AM',
+    title: 'LEFT JOIN Dropped Unpaid Customers',
+    severity: 'SEV-2',
+    brief: 'Finance needs every customer listed even if they have no PAID invoice yet, but unmatched customers vanished from the output.',
+    artifactLabel: 'SQL · BILLING EXTRACT',
+    lang: 'sql',
+    code: `SELECT c.CUST_ID, c.CUST_NAME, p.PAY_ID, p.AMT
+  FROM PROD.CUSTOMER c
+  LEFT JOIN PROD.PAYMENT p
+    ON p.CUST_ID = c.CUST_ID
+ WHERE p.STATUS = 'PAID';`,
+    suspectLine: 5,
+    suspectPrompt: 'Tap the clause silently converting LEFT JOIN into INNER JOIN.',
+    suspectHint: 'Which filter discards rows where p.* columns were NULL-padded?',
+    suspectExplain: 'Unmatched customers have p.STATUS = NULL. Filtering p.STATUS = \'PAID\' in WHERE rejects those rows right after the join.',
+    fixPrompt: 'How do you preserve unmatched customers?',
+    options: [
+      {
+        label: 'Move AND p.STATUS = \'PAID\' into the LEFT JOIN ON clause',
+        detail: 'Filters payments before NULL-padding unmatched customers',
+        isCorrect: true,
+        feedback: 'Exact fix! Predicates on the outer (right) table belong inside ON.',
+      },
+      {
+        label: 'Change LEFT JOIN to RIGHT JOIN',
+        detail: 'Swap table preservation order',
+        isCorrect: false,
+        feedback: 'RIGHT JOIN keeps payments, losing even more unpaid customers.',
+      },
+      {
+        label: 'Add GROUP BY c.CUST_ID at the bottom',
+        detail: 'Group results by customer key',
+        isCorrect: false,
+        feedback: 'WHERE runs before GROUP BY, so unmatched customers are already gone.',
+      },
+    ],
+    fixSnippetLabel: 'TRUE LEFT OUTER JOIN',
+    fixSnippet: `SELECT c.CUST_ID, c.CUST_NAME, p.PAY_ID, p.AMT
+  FROM PROD.CUSTOMER c
+  LEFT JOIN PROD.PAYMENT p
+    ON p.CUST_ID = c.CUST_ID
+   AND p.STATUS  = 'PAID';`,
+    postMortem: 'After an outer join, putting a non-NULL filter on the nullable table in WHERE silently turns it back into an INNER JOIN.',
+  },
+  {
+    id: 'lab-sql-3',
+    moduleId: 'sql',
+    level: 'mid',
+    timeStamp: '01:42 PM',
+    title: 'Missing Duplicate Ledger Entries',
+    severity: 'SEV-1',
+    brief: 'A merged current + archive ledger extract is short by $450. Two identical $450 card taps happened on the same day—one vanished!',
+    artifactLabel: 'SQL · LEDGER MERGE',
+    lang: 'sql',
+    code: `SELECT ACCT_ID, TXN_DT, AMT
+  FROM PROD.LEDGER_CURR
+UNION
+SELECT ACCT_ID, TXN_DT, AMT
+  FROM PROD.LEDGER_ARCH;`,
+    suspectLine: 3,
+    suspectPrompt: 'Tap the operator silently deduplicating valid transactions.',
+    suspectHint: 'Which set keyword runs an implicit DISTINCT sort across branches?',
+    suspectExplain: 'Plain UNION removes identical rows across the combined result set—dropping legitimate duplicate payments AND wasting sort CPU.',
+    fixPrompt: 'Which change restores the missing $450 and speeds up the query?',
+    options: [
+      {
+        label: 'Replace UNION with UNION ALL',
+        detail: 'Preserves every row without a dedup sort pass',
+        isCorrect: true,
+        feedback: 'Clean fix! UNION ALL keeps legitimate duplicate ledger rows and avoids an unnecessary sort.',
+      },
+      {
+        label: 'Add ORDER BY ACCT_ID, TXN_DT at the end',
+        detail: 'Sort combined rows deterministically',
+        isCorrect: false,
+        feedback: 'Sorting does not restore rows already removed by UNION.',
+      },
+      {
+        label: 'Switch UNION to INTERSECT',
+        detail: 'Compare matching rows between tables',
+        isCorrect: false,
+        feedback: 'INTERSECT returns only rows appearing in BOTH tables.',
+      },
+    ],
+    fixSnippetLabel: 'FAST LOSSLESS UNION',
+    fixSnippet: `SELECT ACCT_ID, TXN_DT, AMT
+  FROM PROD.LEDGER_CURR
+UNION ALL
+SELECT ACCT_ID, TXN_DT, AMT
+  FROM PROD.LEDGER_ARCH;`,
+    postMortem: 'Default to UNION ALL for financial/event unions unless deduplication is explicitly required by the business rule.',
+  },
+  {
+    id: 'lab-sql-4',
+    moduleId: 'sql',
+    level: 'senior',
+    timeStamp: '04:18 PM',
+    title: 'Correlated UPDATE Wiped Unmatched Emails',
+    severity: 'SEV-1',
+    brief: 'A hotfix patch intended to update 120 customer emails in STAGE.CUST_FIX just set 48,000 other customers\' EMAIL to NULL!',
+    artifactLabel: 'SQL · DATA PATCH',
+    lang: 'sql',
+    code: `UPDATE PROD.CUSTOMER c
+   SET c.EMAIL = (
+     SELECT s.EMAIL
+       FROM STAGE.CUST_FIX s
+      WHERE s.CUST_ID = c.CUST_ID
+   );  -- No outer WHERE predicate!`,
+    suspectLine: 6,
+    suspectPrompt: 'Tap the missing-guard line that caused all 48,120 rows to be updated.',
+    suspectHint: 'Where is the filter restricting UPDATE to only customers present in STAGE.CUST_FIX?',
+    suspectExplain: 'Without an outer WHERE EXISTS (...) clause, UPDATE touches every row in PROD.CUSTOMER. Unmatched scalar subqueries return NULL, wiping EMAIL.',
+    fixPrompt: 'How do you make correlated updates safe in production?',
+    options: [
+      {
+        label: 'Add WHERE EXISTS (SELECT 1 FROM STAGE.CUST_FIX s WHERE s.CUST_ID = c.CUST_ID) (or use MERGE)',
+        detail: 'Updates strictly matched customers and leaves all others intact',
+        isCorrect: true,
+        feedback: 'Textbook safety! Always preview the matching COUNT(*) with the same WHERE EXISTS (or use MERGE INTO).',
+      },
+      {
+        label: 'Wrap the outer UPDATE with FETCH FIRST 120 ROWS ONLY',
+        detail: 'Cap row updates at 120',
+        isCorrect: false,
+        feedback: 'It would update an arbitrary 120 rows and still overwrite non-matching ones with NULL.',
+      },
+      {
+        label: 'Replace = with IN inside the SET clause',
+        detail: 'Use multi-row comparison syntax',
+        isCorrect: false,
+        feedback: 'SET col IN (...) is invalid SQL syntax.',
+      },
+    ],
+    fixSnippetLabel: 'GUARDED UPDATE',
+    fixSnippet: `UPDATE PROD.CUSTOMER c
+   SET c.EMAIL = (
+     SELECT s.EMAIL FROM STAGE.CUST_FIX s
+      WHERE s.CUST_ID = c.CUST_ID
+   )
+ WHERE EXISTS (
+   SELECT 1 FROM STAGE.CUST_FIX s
+    WHERE s.CUST_ID = c.CUST_ID
+ );`,
+    postMortem: 'Before any prod UPDATE/DELETE, run SELECT COUNT(*) with the identical WHERE clause inside a transaction and verify before COMMIT.',
+  },
 ];
 
 export const LAB_COUNT_BY_MODULE: Record<ModuleId, number> = INCIDENT_LABS.reduce(
@@ -1495,5 +1694,5 @@ export const LAB_COUNT_BY_MODULE: Record<ModuleId, number> = INCIDENT_LABS.reduc
     acc[lab.moduleId] = (acc[lab.moduleId] ?? 0) + 1;
     return acc;
   },
-  { jcl: 0, cobol: 0, db2: 0, mq: 0, apis: 0, schedulers: 0, scm: 0 }
+  { jcl: 0, cobol: 0, db2: 0, sql: 0, mq: 0, apis: 0, schedulers: 0, scm: 0 }
 );

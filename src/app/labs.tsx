@@ -40,7 +40,9 @@ import { playSound } from '@/services/soundEffects';
 import { useAppStore } from '@/store/useAppStore';
 import { APP_RADIUS } from '@/theme/appTheme';
 import { useResponsiveLayout } from '@/theme/responsive';
+import { scaleFont } from '@/theme/typography';
 import type { ModuleId } from '@/types/app';
+import { XP_REWARDS } from '@/utils/spacedReview';
 
 type LabsTab = 'incidents' | 'workbench' | 'decoder';
 
@@ -88,16 +90,6 @@ function LabsContent() {
   );
 
   const dockClearance = Math.max(10, insets.bottom + 8) + 64 + 18;
-
-  if (activeLab) {
-    return (
-      <IncidentPlayer
-        lab={activeLab}
-        onBack={() => setActiveLabId(null)}
-        onSolved={() => completeLab(activeLab.id)}
-      />
-    );
-  }
 
   const renderLabRow = useCallback(
     ({ item: lab }: { item: IncidentLab }) => {
@@ -158,6 +150,17 @@ function LabsContent() {
     [fonts.display, fonts.mono, fonts.monoBold, fonts.regular, state.completedLabIds, theme]
   );
 
+  if (activeLab) {
+    return (
+      <IncidentPlayer
+        key={activeLab.id}
+        lab={activeLab}
+        onBack={() => setActiveLabId(null)}
+        onSolved={() => completeLab(activeLab.id)}
+      />
+    );
+  }
+
   const labsHeader = (
     <View>
       <Text style={[styles.eyebrow, { color: theme.textSecondary, fontFamily: fonts.monoBold }]}>
@@ -190,7 +193,7 @@ function LabsContent() {
                   2 AM On-Call Incident Simulator
                 </Text>
                 <Text style={[styles.introSub, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
-                  Tap the failing line inside real JCL, COBOL, Db2, MQ, API, CA 7/Control-M & SCM logs, then pick the safe prod fix (+45 XP).
+                  Tap the failing line inside real JCL, COBOL, Db2, SQL, MQ, API, CA 7/Control-M & SCM logs, then pick the safe prod fix (+{XP_REWARDS.labComplete} XP).
                 </Text>
               </View>
             </View>
@@ -298,7 +301,8 @@ function IncidentPlayer({
 }) {
   const insets = useSafeAreaInsets();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
-  const { theme, fonts } = useAppStore();
+  const { theme, fonts, fontScale } = useAppStore();
+  const s = (n: number) => scaleFont(n, fontScale);
   const mod = getModuleById(lab.moduleId);
 
   const [selectedLine, setSelectedLine] = useState<number | null>(null);
@@ -328,7 +332,7 @@ function IncidentPlayer({
     const opt = lab.options[idx];
     if (opt.isCorrect) {
       const isFirst = onSolved();
-      setXpAwarded(isFirst ? 45 : 10);
+      setXpAwarded(isFirst ? XP_REWARDS.labComplete : XP_REWARDS.labReplay);
       setSolved(true);
       setBurstKey((k) => k + 1);
       triggerHaptic('celebrate');
@@ -339,7 +343,7 @@ function IncidentPlayer({
     }
   };
 
-  const dockClearance = Math.max(10, insets.bottom + 8) + 64 + 18;
+  const dockClearance = Math.max(10, insets.bottom + 8) + 64 + 34;
 
   return (
     <GlassBackdrop>
@@ -370,7 +374,7 @@ function IncidentPlayer({
           </View>
 
           <GlassCard padding={15} style={{ marginBottom: 14 }}>
-            <Text style={[styles.labBrief, { color: theme.textPrimary, fontFamily: fonts.regular }]}>
+            <Text style={[styles.labBrief, { color: theme.textPrimary, fontFamily: fonts.regular, fontSize: s(13), lineHeight: s(19) }]}>
               {lab.brief}
             </Text>
           </GlassCard>
@@ -399,7 +403,7 @@ function IncidentPlayer({
               <Text style={{ color: theme.warning, fontFamily: fonts.monoBold, fontSize: 10, marginBottom: 2 }}>
                 NOT LINE {selectedLine} · HINT
               </Text>
-              <Text style={{ color: theme.textPrimary, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18 }}>
+              <Text style={{ color: theme.textPrimary, fontFamily: fonts.regular, fontSize: s(12.5), lineHeight: s(18) }}>
                 {lab.suspectHint}
               </Text>
             </View>
@@ -410,7 +414,7 @@ function IncidentPlayer({
               <Text style={{ color: theme.success, fontFamily: fonts.bold, fontSize: 13, marginBottom: 2 }}>
                 Bullseye — Line {lab.suspectLine} spotted!
               </Text>
-              <Text style={{ color: theme.textPrimary, fontFamily: fonts.regular, fontSize: 12.8, lineHeight: 18.5 }}>
+              <Text style={{ color: theme.textPrimary, fontFamily: fonts.regular, fontSize: s(12.8), lineHeight: s(18.5) }}>
                 {lab.suspectExplain}
               </Text>
             </View>
@@ -429,11 +433,11 @@ function IncidentPlayer({
               <View style={{ gap: 10 }}>
                 {lab.options.map((opt, idx) => {
                   const isPicked = chosenFixIdx === idx;
-                  const bg = isPicked
+                  const tintBg = isPicked
                     ? opt.isCorrect
                       ? theme.successSoft
                       : theme.dangerSoft
-                    : theme.card;
+                    : 'transparent';
                   const borderColor = isPicked
                     ? opt.isCorrect
                       ? theme.borderSuccess
@@ -444,39 +448,50 @@ function IncidentPlayer({
                       key={idx}
                       disabled={solved}
                       onPress={() => handleChooseFix(idx)}
+                      style={[
+                        styles.optCard,
+                        {
+                          backgroundColor: theme.card,
+                          borderColor,
+                        },
+                      ]}
                     >
-                      <GlassCard padding={14} borderColor={borderColor} style={{ backgroundColor: bg }}>
-                        <View style={styles.optRow}>
+                      {isPicked ? (
+                        <View
+                          pointerEvents="none"
+                          style={[StyleSheet.absoluteFill, { backgroundColor: tintBg }]}
+                        />
+                      ) : null}
+                      <View style={styles.optRow}>
+                        {isPicked ? (
+                          opt.isCorrect ? (
+                            <CheckCircle2 size={18} color={theme.success} />
+                          ) : (
+                            <XCircle size={18} color={theme.danger} />
+                          )
+                        ) : null}
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: theme.textPrimary, fontFamily: fonts.semibold, fontSize: s(14) }}>
+                            {opt.label}
+                          </Text>
+                          <Text style={{ color: theme.textSecondary, fontFamily: fonts.regular, fontSize: s(12.2), marginTop: 2 }}>
+                            {opt.detail}
+                          </Text>
                           {isPicked ? (
-                            opt.isCorrect ? (
-                              <CheckCircle2 size={18} color={theme.success} />
-                            ) : (
-                              <XCircle size={18} color={theme.danger} />
-                            )
+                            <Text
+                              style={{
+                                color: opt.isCorrect ? theme.success : theme.danger,
+                                fontFamily: fonts.medium,
+                                fontSize: s(12.2),
+                                lineHeight: s(17.5),
+                                marginTop: 6,
+                              }}
+                            >
+                              {opt.feedback}
+                            </Text>
                           ) : null}
-                          <View style={{ flex: 1 }}>
-                            <Text style={{ color: theme.textPrimary, fontFamily: fonts.semibold, fontSize: 14 }}>
-                              {opt.label}
-                            </Text>
-                            <Text style={{ color: theme.textSecondary, fontFamily: fonts.regular, fontSize: 12.2, marginTop: 2 }}>
-                              {opt.detail}
-                            </Text>
-                            {isPicked ? (
-                              <Text
-                                style={{
-                                  color: opt.isCorrect ? theme.success : theme.danger,
-                                  fontFamily: fonts.medium,
-                                  fontSize: 12.2,
-                                  lineHeight: 17.5,
-                                  marginTop: 6,
-                                }}
-                              >
-                                {opt.feedback}
-                              </Text>
-                            ) : null}
-                          </View>
                         </View>
-                      </GlassCard>
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -492,7 +507,9 @@ function IncidentPlayer({
                 <Text style={{ color: theme.success, fontFamily: fonts.display, fontSize: 19, flex: 1 }}>
                   Incident Resolved · +{xpAwarded} XP
                 </Text>
-                <CelebrationBurst triggerKey={burstKey} color={theme.success} size={64} />
+                <View style={styles.burstAnchor}>
+                  <CelebrationBurst triggerKey={burstKey} color={theme.success} size={52} />
+                </View>
               </View>
               <View style={{ marginVertical: 10 }}>
                 <CodeBlock
@@ -504,7 +521,7 @@ function IncidentPlayer({
                   showLineNumbers={false}
                 />
               </View>
-              <Text style={{ color: theme.textPrimary, fontFamily: fonts.medium, fontSize: 12.8, lineHeight: 18.5, marginBottom: 14 }}>
+              <Text style={{ color: theme.textPrimary, fontFamily: fonts.medium, fontSize: s(12.8), lineHeight: s(18.5), marginBottom: 14 }}>
                 Post-Mortem: {lab.postMortem}
               </Text>
               <GlassPillButton label="Back to All Incidents" onPress={onBack} />
@@ -551,6 +568,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 12,
   },
+  optCard: {
+    borderRadius: APP_RADIUS.lg,
+    borderWidth: 1,
+    padding: 14,
+    overflow: 'hidden',
+  },
   optRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  rewardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, position: 'relative' },
+  rewardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  burstAnchor: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', position: 'relative' },
 });

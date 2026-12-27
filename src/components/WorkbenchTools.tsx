@@ -474,6 +474,7 @@ const DECODER_CATS: ('ALL' | DecoderEntry['category'])[] = [
   'ABEND',
   'FILE STATUS',
   'SQLCODE',
+  'SQLSTATE',
   'MQRC',
   'HTTP',
   'SCHED / SCM',

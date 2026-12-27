@@ -2,7 +2,7 @@ import type { ModuleId, Severity } from '@/types/app';
 
 export interface DecoderEntry {
   code: string;
-  category: 'ABEND' | 'FILE STATUS' | 'SQLCODE' | 'MQRC' | 'HTTP' | 'SCHED / SCM';
+  category: 'ABEND' | 'FILE STATUS' | 'SQLCODE' | 'SQLSTATE' | 'MQRC' | 'HTTP' | 'SCHED / SCM';
   moduleId: ModuleId;
   title: string;
   severity: Severity;
@@ -470,5 +470,67 @@ export const ERROR_DECODER_ENTRIES: DecoderEntry[] = [
     whatHappened: 'Copybook (CPY) changed without recompiling dependent COB/LOD, or load updated without matching DBRM.',
     first60sCheck: 'Run Impact Analysis, pull missing components into the package, rebuild, and re-run AUDIT before FREEZE.',
     fixSnippet: '/* Recompile impacted COB + bind DBR -> AUDIT */',
+  },
+
+  // ANSI / Db2 SQLSTATEs
+  {
+    code: '23505',
+    category: 'SQLSTATE',
+    moduleId: 'sql',
+    title: 'Unique Constraint Violation',
+    severity: 'error',
+    whatHappened: 'INSERT or UPDATE produced a duplicate value in a PRIMARY KEY or UNIQUE index (Db2 SQLCODE -803).',
+    first60sCheck: 'Check input feed for duplicates or switch to MERGE INTO / idempotent upsert logic.',
+    fixSnippet: 'MERGE INTO T USING S ON T.ID = S.ID ...',
+  },
+  {
+    code: '22001',
+    category: 'SQLSTATE',
+    moduleId: 'sql',
+    title: 'String Right Truncation',
+    severity: 'error',
+    whatHappened: 'Assigned value exceeded the target CHAR/VARCHAR column length.',
+    first60sCheck: 'Compare source LENGTH() / TRIM() output against target DDL column width.',
+    fixSnippet: 'SUBSTR(TRIM(SRC_COL), 1, 50)',
+  },
+  {
+    code: '22003',
+    category: 'SQLSTATE',
+    moduleId: 'sql',
+    title: 'Numeric Value Out of Range',
+    severity: 'error',
+    whatHappened: 'Calculated or inserted number overflowed the precision/scale of INTEGER or DECIMAL(p,s).',
+    first60sCheck: 'Inspect SUM/CAST target precision before multiplying or summing large batches.',
+    fixSnippet: 'SUM(CAST(AMT AS DECIMAL(15, 2)))',
+  },
+  {
+    code: '21000',
+    category: 'SQLSTATE',
+    moduleId: 'sql',
+    title: 'Scalar Subquery Cardinality Violation',
+    severity: 'error',
+    whatHappened: 'A scalar subquery (or single-row SELECT INTO, Db2 -811) returned more than one row.',
+    first60sCheck: 'Run the subquery standalone with GROUP BY / COUNT(*) to find duplicate keys.',
+    fixSnippet: '/* Add key filter or FETCH FIRST 1 ROW ONLY */',
+  },
+  {
+    code: '42703',
+    category: 'SQLSTATE',
+    moduleId: 'sql',
+    title: 'Undefined Column or Alias Scope',
+    severity: 'warning',
+    whatHappened: 'Column name is misspelled, missing table alias, or referenced a SELECT alias inside WHERE/GROUP BY.',
+    first60sCheck: 'Verify column spelling against table DDL and confirm aliases are not used in WHERE.',
+    fixSnippet: '/* Wrap expression in CTE before filtering */',
+  },
+  {
+    code: '42803',
+    category: 'SQLSTATE',
+    moduleId: 'sql',
+    title: 'Invalid GROUP BY / Non-Grouped Column',
+    severity: 'warning',
+    whatHappened: 'A SELECT expression is neither aggregated nor listed inside GROUP BY.',
+    first60sCheck: 'Add the missing column to GROUP BY or wrap it in MIN()/MAX()/SUM().',
+    fixSnippet: 'GROUP BY DEPT_ID, EMP_NAME',
   },
 ];

@@ -40,9 +40,9 @@ import { playSound } from '@/services/soundEffects';
 import { useAppStore } from '@/store/useAppStore';
 import { APP_RADIUS } from '@/theme/appTheme';
 import { useResponsiveLayout } from '@/theme/responsive';
-import { FONTS, type FontTokens } from '@/theme/typography';
+import { FONTS, scaleFont, type FontTokens } from '@/theme/typography';
 import type { McqQuestion, ModuleId } from '@/types/app';
-import { isMcqInReviewQueue } from '@/utils/spacedReview';
+import { XP_REWARDS, isMcqInReviewQueue } from '@/utils/spacedReview';
 
 type QuizMode = 'module' | 'single' | 'review' | 'sprint';
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
@@ -52,8 +52,8 @@ function QuizContent() {
   const params = useLocalSearchParams<{ mode?: string; module?: string; qid?: string }>();
   const insets = useSafeAreaInsets();
   const { horizontalPadding, contentMaxWidth } = useResponsiveLayout();
-  const { theme, fonts, state, overall, submitMcqAnswer, toggleMcqBookmark, completeDailyMission } = useAppStore();
-  const styles = useMemo(() => makeStyles(fonts), [fonts]);
+  const { theme, fonts, fontScale, state, overall, submitMcqAnswer, toggleMcqBookmark, completeDailyMission } = useAppStore();
+  const styles = useMemo(() => makeStyles(fonts, fontScale), [fonts, fontScale]);
 
   const [mode, setMode] = useState<QuizMode>(() => {
     if (params.mode === 'single' || params.mode === 'review' || params.mode === 'sprint') return params.mode;
@@ -353,7 +353,7 @@ function QuizContent() {
               </Text>
               <Text style={[styles.sumMeta, { color: theme.textSecondary }]}>
                 {correctCount} correct · {missedIds.length} missed · {questions.length} total
-                {sprintBonusAwarded ? ' · +30 XP DAILY BONUS!' : ''}
+                {sprintBonusAwarded ? ` · +${XP_REWARDS.dailyMissionBonus} XP DAILY BONUS!` : ''}
               </Text>
 
               {missedIds.length > 0 ? (
@@ -565,8 +565,8 @@ function QuizContent() {
                       ]}
                     >
                       {selectedOption === currentQ.correctIndex
-                        ? 'Correct! · +15 XP'
-                        : 'Incorrect · +4 XP · Added to Review Queue'}
+                        ? `Correct! · +${XP_REWARDS.mcqCorrect} XP`
+                        : 'Incorrect · Added to Review Queue'}
                     </Text>
                     <Text style={[styles.feedbackBody, { color: theme.textPrimary }]}>
                       {currentQ.explanation}
@@ -612,7 +612,7 @@ export default function QuizScreen() {
   );
 }
 
-function makeStyles(fonts: FontTokens = FONTS) {
+function makeStyles(fonts: FontTokens = FONTS, fontScale: number = 1) {
   return StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
@@ -717,8 +717,8 @@ function makeStyles(fonts: FontTokens = FONTS) {
   },
   questionText: {
     fontFamily: fonts.display,
-    fontSize: 18.5,
-    lineHeight: 26,
+    fontSize: scaleFont(18.5, fontScale),
+    lineHeight: scaleFont(26, fontScale),
     letterSpacing: -0.35,
     marginBottom: 16,
   },
@@ -748,8 +748,8 @@ function makeStyles(fonts: FontTokens = FONTS) {
   optionLabel: {
     flex: 1,
     fontFamily: fonts.medium,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: scaleFont(14, fontScale),
+    lineHeight: scaleFont(20, fontScale),
   },
   feedbackBox: {
     marginTop: 14,
@@ -770,8 +770,8 @@ function makeStyles(fonts: FontTokens = FONTS) {
   },
   feedbackBody: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: scaleFont(13, fontScale),
+    lineHeight: scaleFont(19, fontScale),
   },
   emptyTitle: {
     fontFamily: fonts.display,

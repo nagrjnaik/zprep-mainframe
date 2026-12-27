@@ -6,7 +6,9 @@ import {
   ChevronUp,
   Copy,
   Database,
+  Minus,
   Moon,
+  Plus,
   ShieldCheck,
   Trash2,
   Type,
@@ -38,7 +40,7 @@ import { playSound } from '@/services/soundEffects';
 import { useAppStore } from '@/store/useAppStore';
 import { ACCENT_PRESETS, APP_RADIUS, getAccentPreset } from '@/theme/appTheme';
 import { useResponsiveLayout } from '@/theme/responsive';
-import { FONT_PRESETS, getFontPresetMeta } from '@/theme/typography';
+import { FONT_PRESETS, FONT_SCALE_STEP, MAX_FONT_SCALE, MIN_FONT_SCALE, getFontPresetMeta } from '@/theme/typography';
 import type { ThemeMode } from '@/types/app';
 
 const DAILY_GOALS = [10, 15, 20, 30];
@@ -56,10 +58,16 @@ function SettingsContent() {
     setThemeAccent,
     toggleOledBlack,
     setFontPreset,
+    setFontScale,
+    fontScale,
     setHaptics,
     setSounds,
     setDailyGoal,
     resetAllProgress,
+    resetReviewCards,
+    resetReviewMcqs,
+    resetReviewNotes,
+    overall,
     exportProgressJson,
   } = useAppStore();
 
@@ -97,6 +105,41 @@ function SettingsContent() {
         resetAllProgress();
         triggerHaptic('success');
         notify('Progress Reset', 'All study metrics have been cleared cleanly.');
+      },
+    });
+  };
+
+  const handleResetReview = (kind: 'cards' | 'mcqs' | 'notes') => {
+    const meta = {
+      cards: {
+        title: 'Clear review cards?',
+        msg: 'Removes missed, due, and bookmarked flashcards from the Review Hub. Keeps XP, streak, and mastered totals intact.',
+        done: 'Flashcard review queue cleared.',
+        run: resetReviewCards,
+      },
+      mcqs: {
+        title: 'Clear flagged MCQs?',
+        msg: 'Removes flagged, due, and bookmarked MCQs from the Review Hub. Keeps quiz scores, XP, and streak intact.',
+        done: 'MCQ review queue cleared.',
+        run: resetReviewMcqs,
+      },
+      notes: {
+        title: 'Clear revision notes?',
+        msg: 'Removes all revision bookmarks from the Review Hub. Keeps read guides and XP intact.',
+        done: 'Revision notes queue cleared.',
+        run: resetReviewNotes,
+      },
+    }[kind];
+    confirm({
+      title: meta.title,
+      message: meta.msg,
+      confirmText: 'Clear',
+      cancelText: 'Cancel',
+      tone: 'destructive',
+      onConfirm: () => {
+        meta.run();
+        triggerHaptic('success');
+        notify('Review Hub Updated', meta.done);
       },
     });
   };
@@ -158,10 +201,7 @@ function SettingsContent() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.rowTitle, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
-                    OLED true black
-                  </Text>
-                  <Text style={[styles.rowSub, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
-                    Pure #000000 canvas with zero orbs
+                    Complete black
                   </Text>
                 </View>
               </View>
@@ -339,6 +379,83 @@ function SettingsContent() {
                 })}
               </View>
             ) : null}
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle, marginTop: 14, marginBottom: 14 }]} />
+
+            {/* Compact Text Size Stepper */}
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1, marginRight: 10 }}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
+                  Text Size
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
+                  {fontScale === 1 ? 'Default reading scale' : 'Tap % to reset to 100%'}
+                </Text>
+              </View>
+              <View style={styles.stepperRow}>
+                <Pressable
+                  disabled={fontScale <= MIN_FONT_SCALE}
+                  onPress={() => {
+                    triggerHaptic('tick');
+                    setFontScale(fontScale - FONT_SCALE_STEP);
+                  }}
+                  accessibilityLabel="Decrease text size"
+                  style={[
+                    styles.stepBtn,
+                    {
+                      backgroundColor: theme.glassFillInset,
+                      borderColor: theme.border,
+                      opacity: fontScale <= MIN_FONT_SCALE ? 0.35 : 1,
+                    },
+                  ]}
+                >
+                  <Minus size={15} color={theme.textPrimary} />
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    triggerHaptic('tick');
+                    setFontScale(1);
+                  }}
+                  accessibilityLabel="Reset text size to 100%"
+                  style={[
+                    styles.stepValuePill,
+                    {
+                      backgroundColor: fontScale === 1 ? theme.glassFillInset : theme.primarySoft,
+                      borderColor: fontScale === 1 ? theme.border : theme.borderAccent,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: fontScale === 1 ? theme.textPrimary : theme.primary,
+                      fontFamily: fonts.monoBold,
+                      fontSize: 11.5,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  >
+                    {Math.round(fontScale * 100)}%
+                  </Text>
+                </Pressable>
+                <Pressable
+                  disabled={fontScale >= MAX_FONT_SCALE}
+                  onPress={() => {
+                    triggerHaptic('tick');
+                    setFontScale(fontScale + FONT_SCALE_STEP);
+                  }}
+                  accessibilityLabel="Increase text size"
+                  style={[
+                    styles.stepBtn,
+                    {
+                      backgroundColor: theme.glassFillInset,
+                      borderColor: theme.border,
+                      opacity: fontScale >= MAX_FONT_SCALE ? 0.35 : 1,
+                    },
+                  ]}
+                >
+                  <Plus size={15} color={theme.textPrimary} />
+                </Pressable>
+              </View>
+            </View>
           </GlassCard>
 
           {/* 2. Feedback */}
@@ -459,6 +576,101 @@ function SettingsContent() {
 
             <View style={[styles.divider, { backgroundColor: theme.borderSubtle, marginVertical: 14 }]} />
 
+            <Text style={[styles.rowTitle, { color: theme.textPrimary, fontFamily: fonts.semibold, marginBottom: 2 }]}>
+              Clear Review Hub Queues
+            </Text>
+            <Text style={[styles.rowSub, { color: theme.textSecondary, fontFamily: fonts.regular, marginBottom: 10 }]}>
+              Reset individually without losing XP or streak
+            </Text>
+            <View style={styles.goalRow}>
+              <Pressable
+                disabled={overall.cardsQueued === 0}
+                onPress={() => {
+                  triggerHaptic('tick');
+                  handleResetReview('cards');
+                }}
+                style={[
+                  styles.goalChip,
+                  {
+                    backgroundColor: theme.glassFillInset,
+                    borderColor: overall.cardsQueued > 0 ? theme.border : theme.borderSubtle,
+                    opacity: overall.cardsQueued > 0 ? 1 : 0.45,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.goalChipText,
+                    {
+                      color: overall.cardsQueued > 0 ? theme.danger : theme.textMuted,
+                      fontFamily: fonts.semibold,
+                      fontSize: 11.5,
+                    },
+                  ]}
+                >
+                  Cards ({overall.cardsQueued})
+                </Text>
+              </Pressable>
+              <Pressable
+                disabled={overall.mcqsQueued === 0}
+                onPress={() => {
+                  triggerHaptic('tick');
+                  handleResetReview('mcqs');
+                }}
+                style={[
+                  styles.goalChip,
+                  {
+                    backgroundColor: theme.glassFillInset,
+                    borderColor: overall.mcqsQueued > 0 ? theme.border : theme.borderSubtle,
+                    opacity: overall.mcqsQueued > 0 ? 1 : 0.45,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.goalChipText,
+                    {
+                      color: overall.mcqsQueued > 0 ? theme.danger : theme.textMuted,
+                      fontFamily: fonts.semibold,
+                      fontSize: 11.5,
+                    },
+                  ]}
+                >
+                  MCQs ({overall.mcqsQueued})
+                </Text>
+              </Pressable>
+              <Pressable
+                disabled={overall.notesRevision === 0}
+                onPress={() => {
+                  triggerHaptic('tick');
+                  handleResetReview('notes');
+                }}
+                style={[
+                  styles.goalChip,
+                  {
+                    backgroundColor: theme.glassFillInset,
+                    borderColor: overall.notesRevision > 0 ? theme.border : theme.borderSubtle,
+                    opacity: overall.notesRevision > 0 ? 1 : 0.45,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.goalChipText,
+                    {
+                      color: overall.notesRevision > 0 ? theme.danger : theme.textMuted,
+                      fontFamily: fonts.semibold,
+                      fontSize: 11.5,
+                    },
+                  ]}
+                >
+                  Notes ({overall.notesRevision})
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle, marginVertical: 14 }]} />
+
             <Pressable onPress={handleReset} style={styles.actionItem}>
               <View style={[styles.iconPill, { backgroundColor: theme.dangerSoft }]}>
                 <Trash2 size={16} color={theme.danger} />
@@ -486,13 +698,13 @@ function SettingsContent() {
               </Text>
             </View>
             <Text style={[styles.aboutMeta, { color: theme.textSecondary, fontFamily: fonts.mono }]}>
-              v1.5.0 · {MODULES.length} tracks · {ALL_NOTES.length} guides · {ALL_FLASHCARDS.length} cards · {ALL_MCQS.length} MCQs · {INCIDENT_LABS.length} labs
+              v1.6.0 · {MODULES.length} tracks · {ALL_NOTES.length} guides · {ALL_FLASHCARDS.length} cards · {ALL_MCQS.length} MCQs · {INCIDENT_LABS.length} labs
             </Text>
 
             <View style={[styles.privacyBanner, { backgroundColor: theme.successSoft, borderColor: theme.borderSuccess }]}>
               <ShieldCheck size={16} color={theme.success} />
               <Text style={[styles.privacyText, { color: theme.textPrimary, fontFamily: fonts.regular }]}>
-                100% offline-first. Bundled from notes.txt with 6 curated font pairings, 30 verified incident labs, and no external backend (allowBackup disabled).
+                100% offline-first. Comprehensive 8-track curriculum with 6 curated font pairings, {INCIDENT_LABS.length} verified incident labs, and no external backend (allowBackup disabled).
               </Text>
             </View>
 
@@ -702,5 +914,27 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12.2,
     lineHeight: 17.5,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepValuePill: {
+    minWidth: 52,
+    height: 34,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
