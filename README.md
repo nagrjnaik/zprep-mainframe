@@ -12,7 +12,7 @@ All study content, code examples, incident labs, audio cues, and fonts are bundl
 
 Get the ready-to-install Android build directly from GitHub Releases (no build setup required):
 
-- **[Download `zPrep.apk` (Latest Release — v1.7.0)](https://github.com/nagrjnaik/zprep-mainframe/releases/latest/download/zPrep.apk)**
+- **[Download `zPrep.apk` (Latest Release — v1.7.0, 98.6 MB)](https://github.com/nagrjnaik/zprep-mainframe/releases/latest/download/zPrep.apk)**
 - [View all releases & release notes](https://github.com/nagrjnaik/zprep-mainframe/releases)
 
 **Install on Android:**
