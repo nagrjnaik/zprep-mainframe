@@ -3,6 +3,7 @@ import type {
   CardRating,
   DailyActivity,
   FontPreset,
+  HighlightAccent,
   McqProgress,
   NoteProgress,
   PersistedAppState,
@@ -98,6 +99,7 @@ export function createInitialState(): PersistedAppState {
     settings: {
       themeMode: 'light',
       themeAccent: 'blue',
+      highlightAccent: 'match',
       oledBlack: false,
       fontPreset: 'editorial',
       fontScale: 1,
@@ -323,7 +325,8 @@ export function sanitizeImportedJson<T>(raw: unknown, depth: number = 0): T {
 }
 
 const VALID_MODES = new Set<ThemeMode>(['light', 'dark']);
-const VALID_ACCENTS = new Set<ThemeAccent>(['blue', 'sage', 'lavender', 'tangerine', 'coral']);
+const VALID_ACCENTS = new Set<ThemeAccent>(['blue', 'sage', 'lavender', 'tangerine', 'coral', 'slate', 'umber']);
+const VALID_HIGHLIGHTS = new Set<HighlightAccent>(['match', 'blue', 'sage', 'lavender', 'tangerine', 'coral', 'slate', 'umber']);
 const VALID_FONT_PRESETS = new Set<FontPreset>(['editorial', 'serif', 'geometric', 'console', 'classic', 'devcode']);
 
 export function validatePersistedState(raw: unknown): PersistedAppState {
@@ -338,6 +341,9 @@ export function validatePersistedState(raw: unknown): PersistedAppState {
   const themeAccent = VALID_ACCENTS.has(rawSettings.themeAccent as ThemeAccent)
     ? (rawSettings.themeAccent as ThemeAccent)
     : fallback.settings.themeAccent;
+  const highlightAccent = VALID_HIGHLIGHTS.has(rawSettings.highlightAccent as HighlightAccent)
+    ? (rawSettings.highlightAccent as HighlightAccent)
+    : fallback.settings.highlightAccent;
   const fontPreset = VALID_FONT_PRESETS.has(rawSettings.fontPreset as FontPreset)
     ? (rawSettings.fontPreset as FontPreset)
     : fallback.settings.fontPreset;
@@ -437,6 +443,7 @@ export function validatePersistedState(raw: unknown): PersistedAppState {
     settings: {
       themeMode,
       themeAccent,
+      highlightAccent,
       oledBlack: Boolean(rawSettings.oledBlack),
       fontPreset,
       fontScale:

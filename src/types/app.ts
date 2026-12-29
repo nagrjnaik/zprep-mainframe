@@ -1,16 +1,17 @@
 export type ThemeMode = 'light' | 'dark';
-export type ThemeAccent = 'blue' | 'sage' | 'lavender' | 'tangerine' | 'coral';
+export type ThemeAccent = 'blue' | 'sage' | 'lavender' | 'tangerine' | 'coral' | 'slate' | 'umber';
+export type HighlightAccent = 'match' | ThemeAccent;
 export type FontPreset = 'editorial' | 'serif' | 'geometric' | 'console' | 'classic' | 'devcode';
 
 export type ModuleId =
   | 'jcl'
   | 'cobol'
   | 'db2'
+  | 'cics'
   | 'sql'
-  | 'mq'
-  | 'apis'
   | 'schedulers'
-  | 'scm';
+  | 'scm'
+  | 'rexx';
 
 export type Severity = 'info' | 'warning' | 'error';
 
@@ -144,6 +145,7 @@ export interface UserProfile {
 export interface AppSettings {
   themeMode: ThemeMode;
   themeAccent: ThemeAccent;
+  highlightAccent: HighlightAccent;
   oledBlack: boolean;
   fontPreset: FontPreset;
   fontScale: number;

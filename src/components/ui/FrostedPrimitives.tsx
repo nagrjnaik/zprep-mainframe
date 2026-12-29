@@ -1,14 +1,14 @@
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  ArrowLeftRight,
   CalendarClock,
   Code2,
   Database,
+  FileCode2,
   GitBranch,
-  Globe,
   Table2,
   Terminal,
+  Zap,
 } from 'lucide-react-native';
 import React, { memo, useEffect, useRef, useState } from 'react';
 import {
@@ -51,6 +51,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
         pointerEvents="none"
       />
       <Svg
+        key={`${theme.mode}-${theme.accent}-${theme.glassOrbC}`}
         style={StyleSheet.absoluteFill}
         viewBox="0 0 400 840"
         preserveAspectRatio="xMidYMid slice"
@@ -608,14 +609,14 @@ export function ModuleIcon({
       return <Code2 size={size} color={color} strokeWidth={2.1} />;
     case 'database':
       return <Database size={size} color={color} strokeWidth={2.1} />;
+    case 'zap':
+      return <Zap size={size} color={color} strokeWidth={2.1} />;
     case 'table-2':
       return <Table2 size={size} color={color} strokeWidth={2.1} />;
-    case 'arrow-left-right':
-      return <ArrowLeftRight size={size} color={color} strokeWidth={2.1} />;
-    case 'globe':
-      return <Globe size={size} color={color} strokeWidth={2.1} />;
     case 'calendar-clock':
       return <CalendarClock size={size} color={color} strokeWidth={2.1} />;
+    case 'file-code-2':
+      return <FileCode2 size={size} color={color} strokeWidth={2.1} />;
     case 'git-branch':
     default:
       return <GitBranch size={size} color={color} strokeWidth={2.1} />;

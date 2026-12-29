@@ -307,7 +307,7 @@ function DashboardContent() {
               }}
               style={[styles.toolTile, { backgroundColor: theme.card, borderColor: theme.border, elevation: theme.isOled ? 0 : 2 }]}
             >
-              <TerminalSquare size={17} color="#1B9A72" />
+              <TerminalSquare size={17} color={theme.success} />
               <Text style={[styles.toolName, { color: theme.textPrimary }]}>Decoder</Text>
               <Text style={[styles.toolSub, { color: theme.textSecondary }]}>ABEND / SQL</Text>
             </Pressable>

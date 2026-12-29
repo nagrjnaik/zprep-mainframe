@@ -12,7 +12,7 @@ import { useAppTheme } from '@/store/useAppStore';
 import { APP_RADIUS } from '@/theme/appTheme';
 import { scaleFont } from '@/theme/typography';
 
-export type CodeLang = 'jcl' | 'cobol' | 'sql' | 'mq' | 'json' | 'cmd';
+export type CodeLang = 'jcl' | 'cobol' | 'sql' | 'rexx' | 'json' | 'cmd';
 
 export interface LineAnnotation {
   line: number; // 1-indexed
@@ -49,7 +49,15 @@ const KEYWORDS: Record<CodeLang, Set<string>> = {
     'CLUSTER', 'REPRO', 'LISTCAT', 'VERIFY', 'LIMIT', 'SCRATCH', 'NOEMPTY',
     'FREESPACE', 'SHAREOPTIONS', 'KEYS', 'RECORDSIZE', 'CISZ', 'TYPRUN', 'SCAN',
     'RESTART', 'ORDER', 'OPTION', 'COPY', 'COUNT', 'EMPTY', 'RC4', 'UNPAIRED',
-    'INDEXED', 'NAME', 'INFILE', 'OUTDATASET',
+    'INDEXED', 'NAME', 'INFILE', 'OUTDATASET', 'SELECT', 'EXCLUDE', 'MEMBER',
+    'INDD', 'OUTDD', 'GENERATE', 'MAXFLDS', 'MAXLITS', 'RECORD', 'FIELD',
+    'COMPARE', 'TYPORG', 'PRINT', 'PUNCH', 'MAXGPS', 'LISTPDS', 'LISTVTOC',
+    'LISTCTLG', 'SCRATCH', 'RENAME', 'UNCATLG', 'ALTER', 'NEWNAME', 'PURGE',
+    'NOSCRATCH', 'LASTCC', 'MAXCC', 'BLDINDEX', 'EXPORT', 'IMPORT', 'MERGE',
+    'OVERLAY', 'BUILD', 'PARSE', 'IFTHEN', 'WHEN', 'INIT', 'GROUP', 'HEADER1',
+    'TRAILER1', 'DUMP', 'RESTORE', 'COMPRESS', 'TOL', 'ENQF', 'RENAMEU',
+    'COPYGRP', 'COPYGROUP', 'IKJEFT01', 'IKJEFT1A', 'IKJEFT1B', 'IRXJCL',
+    'BPXBATCH', 'XPED', 'DDIO',
   ]),
   cobol: new Set([
     'IDENTIFICATION', 'ENVIRONMENT', 'DATA', 'PROCEDURE', 'DIVISION', 'SECTION',
@@ -70,7 +78,16 @@ const KEYWORDS: Record<CodeLang, Set<string>> = {
     'EXEC', 'CICS', 'SQL', 'END-EXEC', 'GET', 'PUT', 'CONTAINER', 'CHANNEL', 'RESP',
     'LINK', 'XCTL', 'RETURN', 'TRANSID', 'COMMAREA', 'JSON', 'GENERATE', 'END-JSON',
     'FUNCTION', 'NUMERIC', 'HIGH-VALUES', 'LOW-VALUES', 'SPACES', 'ZEROS',
-    'DFHRESP', 'NORMAL', 'EXCEPTION', 'COUNT', 'IN', 'OF',
+    'DFHRESP', 'NORMAL', 'EXCEPTION', 'COUNT', 'IN', 'OF', 'SEND', 'RECEIVE',
+    'MAP', 'MAPONLY', 'DATAONLY', 'ERASE', 'ERASEAUP', 'CURSOR', 'TRANSID',
+    'WRITEQ', 'READQ', 'DELETEQ', 'TS', 'TD', 'MAIN', 'AUXILIARY', 'UPDATE',
+    'UNLOCK', 'STARTBR', 'READNEXT', 'READPREV', 'ENDBR', 'RESETBR', 'SYNCPOINT',
+    'ROLLBACK', 'GETMAIN', 'FREEMAIN', 'ENQ', 'DEQ', 'HANDLE', 'CONDITION',
+    'ABEND', 'ABCODE', 'DFHMSD', 'DFHMDI', 'DFHMDF', 'POS', 'LENGTH', 'ATTRB',
+    'UNPROT', 'PROT', 'ASKIP', 'BRT', 'NORM', 'DRK', 'FSET', 'IC', 'MDT',
+    'DFHAID', 'DFHENTER', 'DFHPF3', 'DFHCLEAR', 'MAPFAIL', 'CEMT', 'CEDA',
+    'CEDF', 'CECI', 'CESN', 'XPED', 'XPRT', 'DDIO', 'BEFORE', 'AFTER', 'WATCH',
+    'KEEP', 'PEEK', 'GO',
   ]),
   sql: new Set([
     'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'INSERT', 'INTO', 'VALUES',
@@ -90,14 +107,24 @@ const KEYWORDS: Record<CodeLang, Set<string>> = {
     'REPLACE', 'EXPLAIN', 'VERSION', 'AUTO', 'SERVICE', 'YEAR', 'SUBSTR',
     'SQLENCODING', 'DESCRIPTION', 'OPTIMIZE', 'SKIP', 'LOCKED', 'DATA',
   ]),
-  mq: new Set([
-    'MQCONN', 'MQCONNX', 'MQOPEN', 'MQPUT', 'MQPUT1', 'MQGET', 'MQCMIT', 'MQBACK',
-    'MQCLOSE', 'MQDISC', 'DIS', 'DISPLAY', 'QLOCAL', 'QSTATUS', 'CHSTATUS',
-    'QMSTATUS', 'START', 'STOP', 'RESET', 'ALTER', 'CLEAR', 'PING', 'QMGR',
-    'CHANNEL', 'CURDEPTH', 'MAXDEPTH', 'IPPROCS', 'OPPROCS', 'MSGAGE', 'UNCOM',
-    'TYPE', 'QUEUE', 'HANDLE', 'PUT', 'GET', 'DISABLED', 'ENABLED', 'STATUS',
-    'SUBSTATE', 'MSGS', 'CALL', 'USING', 'IF', 'END-IF', 'PERFORM', 'EXIT',
-    'PARAGRAPH', 'HCONN', 'HOBJ', 'COMPCODE', 'REASON', 'MQMD', 'BACKOUTCOUNT',
+  rexx: new Set([
+    'REXX', 'PARSE', 'ARG', 'VAR', 'VALUE', 'WITH', 'PULL', 'PUSH', 'QUEUE',
+    'SAY', 'ADDRESS', 'TSO', 'ISPEXEC', 'ISREDIT', 'DSNREXX', 'SDSF', 'EXECIO',
+    'DISKR', 'DISKW', 'STEM', 'FINIS', 'OPEN', 'IF', 'THEN', 'ELSE', 'DO',
+    'END', 'WHILE', 'UNTIL', 'FOREVER', 'TO', 'BY', 'LEAVE', 'ITERATE',
+    'SELECT', 'WHEN', 'OTHERWISE', 'CALL', 'PROCEDURE', 'EXPOSE', 'RETURN',
+    'EXIT', 'SIGNAL', 'ON', 'OFF', 'NOVALUE', 'ERROR', 'SYNTAX', 'HALT',
+    'FAILURE', 'TRACE', 'NUMERIC', 'DIGITS', 'DROP', 'UPPER', 'INTERPRET',
+    'EXECSQL', 'CONNECT', 'DISCONNECT', 'SUBSTR', 'POS', 'LASTPOS', 'STRIP',
+    'SPACE', 'TRANSLATE', 'CHANGESTR', 'WORDS', 'WORD', 'SUBWORD', 'WORDPOS',
+    'DELWORD', 'OVERLAY', 'COPIES', 'LEFT', 'RIGHT', 'CENTER', 'LENGTH',
+    'DATE', 'TIME', 'DATATYPE', 'ABBREV', 'VERIFY', 'X2D', 'D2X', 'C2X',
+    'X2C', 'B2X', 'X2B', 'MAX', 'MIN', 'ABS', 'FORMAT', 'ERRORTEXT', 'USERID',
+    'SYSDSN', 'LISTDSI', 'OUTTRAP', 'MSG', 'ALLOC', 'FREE', 'DA', 'FI', 'SHR',
+    'OLD', 'MOD', 'NEW', 'CATALOG', 'DELETE', 'REUSE', 'LMINIT', 'LMOPEN',
+    'LMMFIND', 'LMFREE', 'DISPLAY', 'PANEL', 'TBCREATE', 'TBADD', 'TBDISPL',
+    'MACRO', 'CHANGE', 'ALL', 'FIND', 'ISFEXEC', 'ISFLOG', 'RESULT', 'RC',
+    'SIGL', 'SQLCODE', 'DELSTACK', 'NEWSTACK', 'RXSUBCOM', 'QUEUED', 'NOP',
   ]),
   json: new Set(['true', 'false', 'null']),
   cmd: new Set([
@@ -122,6 +149,7 @@ function tokenizeLine(line: string, lang: CodeLang): Token[] {
     (lang === 'jcl' && (trimmed.startsWith('//*') || (trimmed.startsWith('/*') && trimmed.length === 2))) ||
     (lang === 'cobol' && trimmed.startsWith('*')) ||
     (lang === 'sql' && trimmed.startsWith('--')) ||
+    (lang === 'rexx' && trimmed.startsWith('/*') && trimmed.endsWith('*/')) ||
     (lang === 'cmd' && trimmed.startsWith('*'))
   ) {
     return [{ text: line, color: COLORS.comment }];
@@ -194,11 +222,19 @@ function tokenizeLine(line: string, lang: CodeLang): Token[] {
 export function inferCodeLang(label: string, code: string): CodeLang {
   const l = label.toLowerCase();
   if (code.trimStart().startsWith('{') || l.includes('json')) return 'json';
+  if (
+    l.includes('rexx') ||
+    code.trimStart().toUpperCase().startsWith('/* REXX') ||
+    code.includes('ADDRESS TSO') ||
+    code.includes('EXECIO') ||
+    code.includes('DSNREXX') ||
+    code.includes('ISREDIT') ||
+    code.includes('ISPEXEC')
+  ) return 'rexx';
   if (l.includes('sql') || l.includes('db2') || l.includes('bind') || l.includes('dclgen') || l.includes('impact')) return 'sql';
-  if (l.includes('mqsc') || l.includes('mqi') || code.includes('MQCONN') || code.includes('DIS QLOCAL')) return 'mq';
-  if (l.includes('cobol') || l.includes('select') || l.includes('search') || l.includes('cics') || l.includes('comp-3') || l.includes('level-88') || l.includes('redefines')) return 'cobol';
+  if (l.includes('cobol') || l.includes('select') || l.includes('search') || l.includes('cics') || l.includes('bms') || l.includes('xped') || l.includes('comp-3') || l.includes('level-88') || l.includes('redefines')) return 'cobol';
   if (l.includes('ca 7') || l.includes('endevor') || l.includes('changeman') || l.includes('zowe') || l.includes('control-m')) return 'cmd';
-  if (code.trimStart().startsWith('//') || l.includes('jcl') || l.includes('dfsort') || l.includes('icetool') || l.includes('idcams') || l.includes('sdsf')) return 'jcl';
+  if (code.trimStart().startsWith('//') || l.includes('jcl') || l.includes('dfsort') || l.includes('icetool') || l.includes('idcams') || l.includes('ieb') || l.includes('ieh') || l.includes('adrdssu') || l.includes('sdsf')) return 'jcl';
   return 'cmd';
 }
 

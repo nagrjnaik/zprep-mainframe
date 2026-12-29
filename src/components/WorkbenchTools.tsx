@@ -475,8 +475,8 @@ const DECODER_CATS: ('ALL' | DecoderEntry['category'])[] = [
   'FILE STATUS',
   'SQLCODE',
   'SQLSTATE',
-  'MQRC',
-  'HTTP',
+  'CICS',
+  'REXX',
   'SCHED / SCM',
 ];
 
@@ -514,7 +514,7 @@ export const ErrorCodeDecoder = memo(function ErrorCodeDecoder({
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Type S0C7, -818, 2053, FS 39, C1G0265W..."
+          placeholder="Type S0C7, -818, AEIM, ASRA, IRX0040I, C1G0265W..."
           placeholderTextColor={theme.textMuted}
           autoCapitalize="characters"
           autoCorrect={false}
@@ -599,11 +599,11 @@ export const ErrorCodeDecoder = memo(function ErrorCodeDecoder({
               label="QUICK FIX"
               code={entry.fixSnippet}
               lang={
-                entry.category === 'SQLCODE'
+                entry.category === 'SQLCODE' || entry.category === 'SQLSTATE'
                   ? 'sql'
-                  : entry.category === 'MQRC'
-                    ? 'mq'
-                    : entry.category === 'FILE STATUS' || entry.code === 'S0C7' || entry.code === 'S0C4' || entry.code === 'S0CB'
+                  : entry.category === 'REXX'
+                    ? 'rexx'
+                    : entry.category === 'CICS' || entry.category === 'FILE STATUS' || entry.code === 'S0C7' || entry.code === 'S0C4' || entry.code === 'S0CB'
                       ? 'cobol'
                       : 'jcl'
               }

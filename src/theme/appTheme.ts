@@ -1,4 +1,4 @@
-import type { ThemeAccent, ThemeMode } from '@/types/app';
+import type { HighlightAccent, ThemeAccent, ThemeMode } from '@/types/app';
 
 export interface ThemePalette {
   mode: ThemeMode;
@@ -66,6 +66,7 @@ export interface AccentPreset {
     primaryGradient: [string, string];
     orbA: string;
     orbB: string;
+    orbC: string;
     borderAccent: string;
     heroBorder: string;
   };
@@ -75,6 +76,7 @@ export interface AccentPreset {
     primaryGradient: [string, string];
     orbA: string;
     orbB: string;
+    orbC: string;
     borderAccent: string;
     heroBorder: string;
   };
@@ -91,6 +93,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#3395FF', '#007AFF'],
       orbA: 'rgba(56,148,255,0.24)',
       orbB: 'rgba(130,118,255,0.17)',
+      orbC: 'rgba(88,136,245,0.12)',
       borderAccent: 'rgba(0,122,255,0.28)',
       heroBorder: 'rgba(0,122,255,0.18)',
     },
@@ -100,6 +103,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#6FB6FF', '#2F88F5'],
       orbA: 'rgba(40,128,255,0.22)',
       orbB: 'rgba(98,92,230,0.16)',
+      orbC: 'rgba(60,112,235,0.11)',
       borderAccent: 'rgba(79,163,255,0.34)',
       heroBorder: 'rgba(79,163,255,0.24)',
     },
@@ -114,6 +118,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#30B58B', '#1B9A72'],
       orbA: 'rgba(48,185,140,0.22)',
       orbB: 'rgba(62,164,224,0.16)',
+      orbC: 'rgba(52,199,139,0.14)',
       borderAccent: 'rgba(27,154,114,0.28)',
       heroBorder: 'rgba(27,154,114,0.18)',
     },
@@ -123,6 +128,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#6EE0B9', '#2FB88A'],
       orbA: 'rgba(40,185,140,0.20)',
       orbB: 'rgba(48,140,210,0.15)',
+      orbC: 'rgba(42,185,138,0.12)',
       borderAccent: 'rgba(79,209,165,0.34)',
       heroBorder: 'rgba(79,209,165,0.24)',
     },
@@ -137,6 +143,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#7573E8', '#5856D6'],
       orbA: 'rgba(110,108,240,0.22)',
       orbB: 'rgba(86,168,255,0.16)',
+      orbC: 'rgba(130,108,245,0.13)',
       borderAccent: 'rgba(88,86,214,0.28)',
       heroBorder: 'rgba(88,86,214,0.18)',
     },
@@ -146,6 +153,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#A7A5FF', '#6D6AE8'],
       orbA: 'rgba(110,102,245,0.22)',
       orbB: 'rgba(56,140,240,0.15)',
+      orbC: 'rgba(110,92,235,0.12)',
       borderAccent: 'rgba(142,140,255,0.34)',
       heroBorder: 'rgba(142,140,255,0.24)',
     },
@@ -160,6 +168,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#EB9354', '#D97736'],
       orbA: 'rgba(244,152,86,0.22)',
       orbB: 'rgba(245,196,110,0.17)',
+      orbC: 'rgba(232,164,96,0.14)',
       borderAccent: 'rgba(217,119,54,0.30)',
       heroBorder: 'rgba(217,119,54,0.20)',
     },
@@ -169,6 +178,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#FFB884', '#E07F3E'],
       orbA: 'rgba(235,132,62,0.20)',
       orbB: 'rgba(210,92,128,0.14)',
+      orbC: 'rgba(205,120,66,0.11)',
       borderAccent: 'rgba(245,159,98,0.34)',
       heroBorder: 'rgba(245,159,98,0.24)',
     },
@@ -183,6 +193,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#EB718B', '#D9536F'],
       orbA: 'rgba(238,108,136,0.20)',
       orbB: 'rgba(164,118,245,0.15)',
+      orbC: 'rgba(225,108,148,0.13)',
       borderAccent: 'rgba(217,83,111,0.28)',
       heroBorder: 'rgba(217,83,111,0.18)',
     },
@@ -192,10 +203,72 @@ export const ACCENT_PRESETS: AccentPreset[] = [
       primaryGradient: ['#FFA0B4', '#D95D78'],
       orbA: 'rgba(224,86,122,0.20)',
       orbB: 'rgba(130,92,224,0.15)',
+      orbC: 'rgba(195,82,126,0.11)',
       borderAccent: 'rgba(244,132,156,0.34)',
       heroBorder: 'rgba(244,132,156,0.24)',
     },
   },
+  {
+    key: 'slate',
+    label: 'Grey',
+    swatch: '#64748B',
+    light: {
+      primary: '#556275',
+      primarySoft: 'rgba(85,98,117,0.11)',
+      primaryGradient: ['#738297', '#4B5768'],
+      orbA: 'rgba(100,116,139,0.20)',
+      orbB: 'rgba(148,163,184,0.16)',
+      orbC: 'rgba(120,134,154,0.13)',
+      borderAccent: 'rgba(85,98,117,0.28)',
+      heroBorder: 'rgba(85,98,117,0.18)',
+    },
+    dark: {
+      primary: '#A3B1C6',
+      primarySoft: 'rgba(163,177,198,0.17)',
+      primaryGradient: ['#8E9BB0', '#5B677A'],
+      orbA: 'rgba(100,116,139,0.19)',
+      orbB: 'rgba(71,85,105,0.16)',
+      orbC: 'rgba(88,102,124,0.12)',
+      borderAccent: 'rgba(163,177,198,0.34)',
+      heroBorder: 'rgba(163,177,198,0.24)',
+    },
+  },
+  {
+    key: 'umber',
+    label: 'Dusky Brown',
+    swatch: '#8C6A56',
+    light: {
+      primary: '#7D5C49',
+      primarySoft: 'rgba(125,92,73,0.12)',
+      primaryGradient: ['#9C7964', '#6E503F'],
+      orbA: 'rgba(140,106,86,0.22)',
+      orbB: 'rgba(168,142,126,0.16)',
+      orbC: 'rgba(156,124,104,0.14)',
+      borderAccent: 'rgba(125,92,73,0.30)',
+      heroBorder: 'rgba(125,92,73,0.20)',
+    },
+    dark: {
+      primary: '#C49F8A',
+      primarySoft: 'rgba(196,159,138,0.17)',
+      primaryGradient: ['#B08973', '#7A5B49'],
+      orbA: 'rgba(156,118,96,0.20)',
+      orbB: 'rgba(122,94,82,0.15)',
+      orbC: 'rgba(130,98,80,0.12)',
+      borderAccent: 'rgba(196,159,138,0.34)',
+      heroBorder: 'rgba(196,159,138,0.24)',
+    },
+  },
+];
+
+export interface HighlightOption {
+  key: HighlightAccent;
+  label: string;
+  swatch: string | null; // null = match current accent
+}
+
+export const HIGHLIGHT_PRESETS: HighlightOption[] = [
+  { key: 'match', label: 'Match Accent', swatch: null },
+  ...ACCENT_PRESETS.map((p) => ({ key: p.key, label: p.label, swatch: p.swatch })),
 ];
 
 export const APP_SPACING = {
@@ -222,10 +295,13 @@ export function getAccentPreset(accent: ThemeAccent): AccentPreset {
 export function buildThemePalette(
   mode: ThemeMode,
   accent: ThemeAccent,
-  oledBlack: boolean = false
+  oledBlack: boolean = false,
+  highlightAccent: HighlightAccent = 'match'
 ): ThemePalette {
   const preset = getAccentPreset(accent);
   const acc = mode === 'light' ? preset.light : preset.dark;
+  const hlPreset = getAccentPreset(highlightAccent === 'match' ? accent : highlightAccent);
+  const hl = mode === 'light' ? hlPreset.light : hlPreset.dark;
   const isOled = mode === 'dark' && oledBlack;
 
   if (mode === 'light') {
@@ -247,22 +323,22 @@ export function buildThemePalette(
       glassSpecularFade: 'rgba(255, 255, 255, 0)',
       glassOrbA: acc.orbA,
       glassOrbB: acc.orbB,
-      glassOrbC: 'rgba(52, 199, 139, 0.14)',
+      glassOrbC: hl.orbC,
       glassBlurTint: 'light',
 
       border: 'rgba(15, 23, 42, 0.09)',
       borderStrong: 'rgba(15, 23, 42, 0.16)',
       borderSubtle: 'rgba(15, 23, 42, 0.065)',
       borderAccent: acc.borderAccent,
-      borderSuccess: 'rgba(27, 154, 114, 0.28)',
+      borderSuccess: hl.borderAccent,
       borderDanger: 'rgba(217, 67, 79, 0.28)',
 
       primary: acc.primary,
       primarySoft: acc.primarySoft,
       secondary: '#5856D6',
       secondarySoft: 'rgba(88, 86, 214, 0.11)',
-      success: '#1B9A72',
-      successSoft: 'rgba(27, 154, 114, 0.11)',
+      success: hl.primary,
+      successSoft: hl.primarySoft,
       danger: '#D9434F',
       dangerSoft: 'rgba(217, 67, 79, 0.10)',
       warning: '#C48324',
@@ -303,22 +379,22 @@ export function buildThemePalette(
     glassSpecularFade: 'rgba(255, 255, 255, 0)',
     glassOrbA: isOled ? 'rgba(0, 0, 0, 0)' : acc.orbA,
     glassOrbB: isOled ? 'rgba(0, 0, 0, 0)' : acc.orbB,
-    glassOrbC: isOled ? 'rgba(0, 0, 0, 0)' : 'rgba(42, 185, 138, 0.12)',
+    glassOrbC: isOled ? 'rgba(0, 0, 0, 0)' : hl.orbC,
     glassBlurTint: 'dark',
 
     border: 'rgba(255, 255, 255, 0.10)',
     borderStrong: 'rgba(255, 255, 255, 0.19)',
     borderSubtle: 'rgba(255, 255, 255, 0.07)',
     borderAccent: acc.borderAccent,
-    borderSuccess: 'rgba(79, 209, 165, 0.28)',
+    borderSuccess: hl.borderAccent,
     borderDanger: 'rgba(255, 108, 118, 0.28)',
 
     primary: acc.primary,
     primarySoft: acc.primarySoft,
     secondary: '#9B99FF',
     secondarySoft: 'rgba(155, 153, 255, 0.16)',
-    success: '#4FD1A5',
-    successSoft: 'rgba(79, 209, 165, 0.15)',
+    success: hl.primary,
+    successSoft: hl.primarySoft,
     danger: '#FF707A',
     dangerSoft: 'rgba(255, 112, 122, 0.15)',
     warning: '#F2B85E',

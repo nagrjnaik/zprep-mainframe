@@ -110,6 +110,36 @@ GOBACK.`,
       why: 'YEAR(OPEN_DT) kills the index (Stage 2 scan). BETWEEN uses an index range scan, :WS-NAME-IND stops -305, and FETCH FIRST prevents -811.',
     },
   },
+  cics: {
+    moduleId: 'cics',
+    tagline: 'Sub-second online tasks serving thousands on one z/OS region.',
+    mentalModel:
+      'Picture CICS like a high-speed bank teller counter. Never let a teller sit waiting while a customer reads a brochure (conversational)! Hand them the screen, close the ticket (RETURN TRANSID), and grab the next customer—resuming from COMMAREA or a Channel/Container when they hit Enter.',
+    warStoryTitle: '10:42 AM · Unhandled MAPFAIL & ASRA Storm',
+    warStory:
+      'A newly deployed 3270 inquiry screen omitted RESP() on RECEIVE MAP. Whenever tellers hit Enter without typing a filter, the terminal blew up with AEI9—flooding the helpdesk! Adding RESP() plus a clean Xpediter/CICS (XPED) QA trace eliminated both AEI9 and a lurking S0C7 (ASRA) before month-end.',
+    interviewTrap:
+      'Inside CICS-Db2, NEVER code EXEC SQL COMMIT or STOP RUN! CICS owns Two-Phase Commit across Db2, recoverable VSAM, and TSQ/TDQ—always call EXEC CICS SYNCPOINT (and end top-level tasks with EXEC CICS RETURN).',
+    diff: {
+      title: 'Safe RECEIVE MAP & Atomic CICS-Db2 Commit',
+      lang: 'cobol',
+      badLabel: 'ABENDS AEI9 + BREAKS 2PC',
+      badCode: `EXEC CICS RECEIVE MAP('CUSTM1') MAPSET('CUSTMS')
+     INTO(CUSTM1I) END-EXEC.
+EXEC SQL UPDATE ACCT SET BAL = :WS-BAL END-EXEC.
+EXEC SQL COMMIT END-EXEC.`,
+      goodLabel: 'PROD SAFE (RESP + SYNCPOINT)',
+      goodCode: `EXEC CICS RECEIVE MAP('CUSTM1') MAPSET('CUSTMS')
+     INTO(CUSTM1I) RESP(WS-RESP) END-EXEC.
+IF WS-RESP = DFHRESP(MAPFAIL)
+   MOVE 'NO CHANGES ENTERED' TO MSGO
+ELSE
+   EXEC SQL UPDATE ACCT SET BAL = :WS-BAL END-EXEC
+   EXEC CICS SYNCPOINT RESP(WS-RESP) END-EXEC
+END-IF.`,
+      why: 'RESP() handles empty Enter / Clear cleanly instead of AEI9, and EXEC CICS SYNCPOINT coordinates Db2 + recoverable VSAM atomically.',
+    },
+  },
   sql: {
     moduleId: 'sql',
     tagline: '6 steps from tables & SELECT up to joins, CTEs, and window functions.',
@@ -140,92 +170,30 @@ GOBACK.`,
       why: 'Moving p.STATUS into ON keeps unmatched customers, and NOT EXISTS stays immune to NULL values inside PROD.BLOCKED.',
     },
   },
-  mq: {
-    moduleId: 'mq',
-    tagline: 'Reliable asynchronous shock absorbers across systems.',
-    mentalModel:
-      'Think of IBM MQ as a bank pneumatic-tube network with receipts. Senders drop an envelope (MQMD + payload) into a tube and walk away; Queue Managers guarantee delivery even if the destination server is rebooting—and hold undeliverable mail on the DLQ with a sticky note (MQDLH).',
-    warStoryTitle: '04:05 AM · The Poison Message Death Loop',
-    warStory:
-      'A malformed JSON message arrived on PAY.REQ.Q. The COBOL consumer failed parsing, called MQBACK, and immediately looped to MQGET—pulling the exact same message 12,000 times per minute and burning an entire CPU engine until MAXDEPTH filled downstream (MQRC 2053).',
-    interviewTrap:
-      'MQCMIT inside a CICS transaction throws MQRC 2012! Inside CICS, always use EXEC CICS SYNCPOINT so CICS coordinates both DB2 and MQ in one atomic Two-Phase Commit.',
-    diff: {
-      title: 'Handling Poison Messages Safely Under Syncpoint',
-      lang: 'mq',
-      badLabel: 'INFINITE ROLLBACK LOOP',
-      badCode: `CALL 'MQGET' USING HCONN HOBJ MQMD MQGMO BUF
-IF REASON = 0
-   PERFORM 3000-PARSE-AND-UPDATE
-   IF WS-ERR-FLAG = 'Y'
-      CALL 'MQBACK' USING HCONN COMPCODE REASON
-   END-IF
-END-IF`,
-      goodLabel: 'BACKOUT THRESHOLD + BOQ',
-      goodCode: `CALL 'MQGET' USING HCONN HOBJ MQMD MQGMO BUF
-IF MQMD-BACKOUTCOUNT >= WS-BOTHRESH
-   PERFORM 7000-MOVE-TO-BOQ
-   CALL 'MQCMIT' USING HCONN COMPCODE REASON
-   EXIT PARAGRAPH
-END-IF
-PERFORM 3000-PARSE-AND-UPDATE`,
-      why: 'Checking MQMD.BackoutCount against BOTHRESH diverts toxic messages onto the backout queue instead of blocking valid orders forever.',
-    },
-  },
-  apis: {
-    moduleId: 'apis',
-    tagline: 'Bridge rock-solid core ledgers to modern cloud & mobile.',
-    mentalModel:
-      'Think of z/OS Connect as a high-speed bilingual diplomat sitting inside WebSphere Liberty (zIIP-eligible). It translates modern UTF-8 JSON/OpenAPI at the embassy door into fixed-width EBCDIC copybooks for CICS/IMS/DB2—while enforcing RACF passports on every request.',
-    warStoryTitle: '11:30 AM · Peak-Hour Cloud Timeout Outage',
-    warStory:
-      'A COBOL CICS transaction called an external fraud REST API with no read timeout. When the cloud vendor slowed to 9 seconds, 250 CICS tasks hung waiting—hitting MAXTASK and taking down unrelated balance lookups across the bank for 22 minutes.',
-    interviewTrap:
-      'Never map PIC S9(13)V99 COMP-3 currency blindly to JSON float numbers—JavaScript IEEE-754 floats lose pennies! Serialize high-precision money as JSON decimal strings.',
-    diff: {
-      title: 'Copybook Money & Nullable Arrays in JSON',
-      lang: 'json',
-      badLabel: 'DRIFT + GARBAGE ARRAYS',
-      badCode: `{
-  "acctId": "0012345   ",
-  "balance": 1000000.1000000001,
-  "openDate": "00000000",
-  "items": [{ "code": "A1" }, { "code": "" }, { "code": "" }]
-}`,
-      goodLabel: 'CLEAN CONTRACT JSON',
-      goodCode: `{
-  "acctId": "0012345",
-  "balance": "1000000.10",
-  "openDate": null,
-  "items": [{ "code": "A1" }]
-}`,
-      why: 'Trim PIC X spaces, pass money as exact decimal strings, convert zero-dates to null, and honor OCCURS DEPENDING ON counts.',
-    },
-  },
   schedulers: {
     moduleId: 'schedulers',
     tagline: 'Choreograph thousands of nightly jobs with zero missed SLAs.',
     mentalModel:
-      'CA 7 and Control-M are the orchestra conductors of batch processing. CA 7 moves jobs through Request → Ready → Active queues using triggers & VRM locks; Control-M uses SMART Folders, IN/OUT conditions, and ON/DO rules across both z/OS and cloud agents.',
+      'CA 7 and the BMC Control-M GUI are the orchestra conductors of batch processing. CA 7 moves jobs through Request → Ready → Active queues using triggers & VRM locks; Control-M uses Planning Workspaces (Folders, Prerequisites/Events, Actions/If-Actions, Site Standards), Monitoring Viewpoints (Why, Waiting Info, Neighborhood, Output), Forecast simulations, and SLA Services.',
     warStoryTitle: '06:00 AM · The Phantom Month-End Early Fire',
     warStory:
-      'An operator manually posted a Control-M STAT condition during a Tuesday recovery and forgot to delete it. On Wednesday morning, the payroll posting job fired immediately—2 hours before the input extract finished—processing an empty GDG and waking up VPs.',
+      'An operator manually posted a Control-M STAT event (condition) during a Tuesday recovery and forgot to delete it. On Wednesday morning, the payroll posting job fired immediately—2 hours before the input extract finished—processing an empty GDG and waking up VPs.',
     interviewTrap:
-      'Control-M %%ODATE is the logical business Order Date, NOT physical run date (%%RDATE). A job running at 00:45 AM still carries yesterday’s ODATE—mixing them causes off-by-one billing bugs!',
+      'Control-M %%ODATE is the logical business Order Date, NOT physical run date (%%RDATE). And never click Set to OK blindly in Monitoring—it marks the failed job green and fires downstream Events to Add immediately!',
     diff: {
-      title: 'Safe Condition Cleanup vs Stale STAT Risk',
+      title: 'Safe Event (Condition) Cleanup vs Stale STAT Risk',
       lang: 'cmd',
       badLabel: 'PERSISTS ACROSS DAYS',
-      badCode: `ON OSCOMPSTAT EQ 0
-  DO COND ADD PAYROLL_DONE STAT
-  DO OK`,
-      goodLabel: 'ODATE-SCOPED + STEP CHECK',
-      goodCode: `ON PGMST STEP02 PROCST * CODES C0000
-  DO COND ADD PAYROLL_DONE ODAT
-  DO COND DEL PAYROLL_PREV ODAT
-ON PGMST * CODES >C0004
-  DO SHOUT URGENT 'PAYROLL RC>4 CHECK SYSOUT'`,
-      why: 'Scoping conditions to ODAT (Order Date) ensures each business day isolates cleanly without phantom next-day triggers.',
+      badCode: `Actions -> If-Action: OSCOMPSTAT EQ 0
+  Add Event: PAYROLL_DONE (STAT)  * leaks into tomorrow!
+* Blind Monitoring click: "Set to OK" without fixing output`,
+      goodLabel: 'ODAT-SCOPED + STEP CHECK',
+      goodCode: `Actions -> If-Action: PGMST STEP02 PROCST * CODES C0000
+  Add Event: PAYROLL_DONE (ODAT)
+  Delete Event: PAYROLL_PREV (ODAT)
+If-Action: PGMST * CODES >C0004
+  Notify: URGENT 'PAYROLL RC>4 CHECK OUTPUT'`,
+      why: 'Scoping Events to ODAT (Order Date) isolates each business day cleanly in Planning & Monitoring with zero phantom next-day triggers.',
     },
   },
   scm: {
@@ -252,6 +220,35 @@ MOVE ELEMENT 'CUSTPGM2'  FROM ENV 'DEV' TO ENV 'TEST'
   OPTIONS CCID 'CHG00421' COMMENT 'Include copybook impacts'
 * Run AUDIT -> FREEZE/CAST -> APPROVE -> EXECUTE/INSTALL`,
       why: 'Bundling every impacted program with the changed copybook guarantees aligned layouts and passing DB2 consistency tokens.',
+    },
+  },
+  rexx: {
+    moduleId: 'rexx',
+    tagline: 'Automate z/OS reports, ISPF edits, Db2 checks & SDSF in minutes.',
+    mentalModel:
+      'Think of REXX as the duct tape and Swiss Army knife of z/OS. Put /* REXX */ on line 1, parse any messy output cleanly with PARSE, hold tables effortlessly in compound stems (totals. = 0), read whole files via EXECIO * DISKR (STEM rec. FINIS, and talk straight to TSO, ISPF, SDSF, or Db2 (DSNREXX).',
+    warStoryTitle: '08:10 AM · The Uninitialized Typo & Locked DD',
+    warStory:
+      'A quick audit EXEC misspelled "errCount" as "errCnt" without SIGNAL ON NOVALUE—so it printed "ERRCNT" and exited RC=0 while leaving INDD allocated (blocking the next batch step with IKJ56246I). Two guard lines make every ops tool rock solid.',
+    interviewTrap:
+      'PARSE ARG a, b (comma!) separates distinct CALL arguments; PARSE ARG a b (space!) splits words inside argument 1 only. And always write PROCEDURE EXPOSE stem. with the trailing dot!',
+    diff: {
+      title: 'Safe Dataset I/O & NOVALUE Guard',
+      lang: 'rexx',
+      badLabel: 'TYPO + LEAKED DD',
+      badCode: `/* Missing SIGNAL ON NOVALUE & FINIS/FREE */
+ADDRESS TSO "ALLOC FI(INDD) DA('PROD.LOG') SHR"
+ADDRESS MVS "EXECIO * DISKR INDD (STEM rec."
+SAY 'Errors:' errCnt`,
+      goodLabel: 'PROD-GRADE REXX',
+      goodCode: `/* REXX */
+NUMERIC DIGITS 18
+SIGNAL ON NOVALUE
+ADDRESS TSO "ALLOC FI(INDD) DA('PROD.LOG') SHR REUSE"
+ADDRESS MVS "EXECIO * DISKR INDD (STEM rec. FINIS"
+ADDRESS TSO "FREE FI(INDD)"
+SAY 'Records read:' rec.0`,
+      why: 'SIGNAL ON NOVALUE catches typos immediately, (FINIS flushes and closes the dataset, and FREE FI releases the ENQ cleanly.',
     },
   },
 };

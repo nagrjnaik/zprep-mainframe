@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Copy,
   Database,
+  Linkedin,
   Minus,
   Moon,
   Plus,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -38,7 +40,7 @@ import { ALL_FLASHCARDS, ALL_MCQS, ALL_NOTES, MODULES } from '@/data/studyReposi
 import { triggerHaptic } from '@/services/haptics';
 import { playSound } from '@/services/soundEffects';
 import { useAppStore } from '@/store/useAppStore';
-import { ACCENT_PRESETS, APP_RADIUS, getAccentPreset } from '@/theme/appTheme';
+import { ACCENT_PRESETS, APP_RADIUS, HIGHLIGHT_PRESETS, getAccentPreset } from '@/theme/appTheme';
 import { useResponsiveLayout } from '@/theme/responsive';
 import { FONT_PRESETS, FONT_SCALE_STEP, MAX_FONT_SCALE, MIN_FONT_SCALE, getFontPresetMeta } from '@/theme/typography';
 import type { ThemeMode } from '@/types/app';
@@ -56,6 +58,7 @@ function SettingsContent() {
     state,
     setThemeMode,
     setThemeAccent,
+    setHighlightAccent,
     toggleOledBlack,
     setFontPreset,
     setFontScale,
@@ -72,11 +75,23 @@ function SettingsContent() {
   } = useAppStore();
 
   const [accentOpen, setAccentOpen] = useState(false);
+  const [highlightOpen, setHighlightOpen] = useState(false);
   const [fontOpen, setFontOpen] = useState(false);
   const currentPreset = getAccentPreset(state.settings.themeAccent);
+  const activeHighlightKey = state.settings.highlightAccent ?? 'match';
+  const currentHighlight =
+    HIGHLIGHT_PRESETS.find((h) => h.key === activeHighlightKey) ?? HIGHLIGHT_PRESETS[0];
+  const currentHighlightSwatch = currentHighlight.swatch ?? currentPreset.swatch;
   const currentFont = getFontPresetMeta(state.settings.fontPreset);
 
+  const collapsePickers = () => {
+    setAccentOpen(false);
+    setHighlightOpen(false);
+    setFontOpen(false);
+  };
+
   const handleExport = async () => {
+    collapsePickers();
     try {
       const clipboard = require('expo-clipboard') as { setStringAsync?: (s: string) => Promise<boolean> };
       const json = exportProgressJson();
@@ -94,6 +109,7 @@ function SettingsContent() {
   };
 
   const handleReset = () => {
+    collapsePickers();
     confirm({
       title: 'Reset all progress?',
       message:
@@ -110,6 +126,7 @@ function SettingsContent() {
   };
 
   const handleResetReview = (kind: 'cards' | 'mcqs' | 'notes') => {
+    collapsePickers();
     const meta = {
       cards: {
         title: 'Clear review cards?',
@@ -183,7 +200,10 @@ function SettingsContent() {
             </Text>
             <GlassSegmentedControl<ThemeMode>
               value={state.settings.themeMode}
-              onChange={setThemeMode}
+              onChange={(mode) => {
+                collapsePickers();
+                setThemeMode(mode);
+              }}
               options={[
                 { key: 'light', label: 'Light' },
                 { key: 'dark', label: 'Dark' },
@@ -208,6 +228,7 @@ function SettingsContent() {
               <Switch
                 value={Boolean(state.settings.oledBlack && state.settings.themeMode === 'dark')}
                 onValueChange={(next) => {
+                  collapsePickers();
                   triggerHaptic(next ? 'toggleOn' : 'toggleOff');
                   toggleOledBlack(next);
                 }}
@@ -223,6 +244,7 @@ function SettingsContent() {
               onPress={() => {
                 triggerHaptic('tick');
                 setAccentOpen((v) => !v);
+                setHighlightOpen(false);
                 setFontOpen(false);
               }}
               style={styles.dropdownHeader}
@@ -232,7 +254,7 @@ function SettingsContent() {
                   Accent Color
                 </Text>
                 <Text style={[styles.rowSub, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
-                  Propagates across cards, pills & dock
+                  Buttons, active tabs & dock
                 </Text>
               </View>
               <View
@@ -254,7 +276,7 @@ function SettingsContent() {
             </Pressable>
 
             {accentOpen ? (
-              <View style={styles.compactGrid}>
+              <View style={styles.swatchRail}>
                 {ACCENT_PRESETS.map((preset) => {
                   const active = preset.key === state.settings.themeAccent;
                   return (
@@ -265,22 +287,141 @@ function SettingsContent() {
                         setThemeAccent(preset.key);
                         setAccentOpen(false);
                       }}
+                      accessibilityLabel={`Accent ${preset.label}`}
                       style={[
-                        styles.accentChip,
+                        styles.swatchRing,
                         {
-                          backgroundColor: active ? theme.primarySoft : theme.glassFillInset,
-                          borderColor: active ? theme.borderAccent : theme.borderSubtle,
+                          borderColor: active ? preset.swatch : 'transparent',
+                          backgroundColor: active ? `${preset.swatch}22` : 'transparent',
                         },
                       ]}
                     >
-                      <View style={[styles.swatchDot, { backgroundColor: preset.swatch }]} />
-                      <Text style={[styles.accentChipText, { color: theme.textPrimary, fontFamily: active ? fonts.semibold : fonts.medium }]}>
-                        {preset.label}
-                      </Text>
-                      {active ? <Check size={12} color={theme.primary} /> : null}
+                      <View style={[styles.swatchCircle, { backgroundColor: preset.swatch }]}>
+                        {active ? <Check size={13} color="#FFFFFF" strokeWidth={3} /> : null}
+                      </View>
                     </Pressable>
                   );
                 })}
+              </View>
+            ) : null}
+
+            <View style={[styles.divider, { backgroundColor: theme.borderSubtle, marginTop: 14 }]} />
+
+            {/* Compact Highlight Color Dropdown */}
+            <Pressable
+              onPress={() => {
+                triggerHaptic('tick');
+                setHighlightOpen((v) => !v);
+                setAccentOpen(false);
+                setFontOpen(false);
+              }}
+              style={styles.dropdownHeader}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
+                  Highlight Color
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
+                  Badges, checks & status pills
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.selectedPresetPill,
+                  { backgroundColor: theme.glassFillInset, borderColor: theme.border },
+                ]}
+              >
+                <View style={[styles.swatchDot, { backgroundColor: currentHighlightSwatch }]} />
+                <Text style={[styles.presetLabel, { color: theme.textPrimary, fontFamily: fonts.semibold }]}>
+                  {currentHighlight.key === 'match' ? 'Match' : currentHighlight.label}
+                </Text>
+                {highlightOpen ? (
+                  <ChevronUp size={14} color={theme.textSecondary} />
+                ) : (
+                  <ChevronDown size={14} color={theme.textSecondary} />
+                )}
+              </View>
+            </Pressable>
+
+            {highlightOpen ? (
+              <View>
+                <View style={styles.swatchRail}>
+                  {HIGHLIGHT_PRESETS.map((opt) => {
+                    const active = opt.key === activeHighlightKey;
+                    const dotColor = opt.swatch ?? currentPreset.swatch;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => {
+                          triggerHaptic('tick');
+                          setHighlightAccent(opt.key);
+                          setHighlightOpen(false);
+                        }}
+                        accessibilityLabel={`Highlight ${opt.label}`}
+                        style={[
+                          styles.swatchRing,
+                          styles.swatchRingCompact,
+                          {
+                            borderColor: active ? dotColor : 'transparent',
+                            backgroundColor: active ? `${dotColor}22` : 'transparent',
+                          },
+                        ]}
+                      >
+                        {opt.key === 'match' ? (
+                          <View
+                            style={[
+                              styles.swatchCircle,
+                              styles.swatchCircleCompact,
+                              {
+                                backgroundColor: theme.glassFillInset,
+                                borderWidth: 2,
+                                borderColor: dotColor,
+                              },
+                            ]}
+                          >
+                            <Text style={{ color: dotColor, fontFamily: fonts.monoBold, fontSize: 10 }}>
+                              A
+                            </Text>
+                          </View>
+                        ) : (
+                          <View style={[styles.swatchCircle, styles.swatchCircleCompact, { backgroundColor: dotColor }]}>
+                            {active ? <Check size={12} color="#FFFFFF" strokeWidth={3} /> : null}
+                          </View>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <View style={styles.highlightPreviewRow}>
+                  <View
+                    style={[
+                      styles.previewPill,
+                      { backgroundColor: theme.successSoft, borderColor: theme.borderSuccess },
+                    ]}
+                  >
+                    <Check size={11} color={theme.success} strokeWidth={2.8} />
+                    <Text style={[styles.previewPillText, { color: theme.success, fontFamily: fonts.monoBold }]}>
+                      READ
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.previewPill,
+                      { backgroundColor: theme.successSoft, borderColor: theme.borderSuccess },
+                    ]}
+                  >
+                    <Text style={[styles.previewPillText, { color: theme.success, fontFamily: fonts.monoBold }]}>
+                      GOAL MET
+                    </Text>
+                  </View>
+                  <View style={[styles.previewDot, { backgroundColor: theme.success }]} />
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.previewCaption, { color: theme.textSecondary, fontFamily: fonts.regular }]}
+                  >
+                    {currentHighlight.label}
+                  </Text>
+                </View>
               </View>
             ) : null}
 
@@ -292,6 +433,7 @@ function SettingsContent() {
                 triggerHaptic('tick');
                 setFontOpen((v) => !v);
                 setAccentOpen(false);
+                setHighlightOpen(false);
               }}
               style={styles.dropdownHeader}
             >
@@ -396,6 +538,7 @@ function SettingsContent() {
                 <Pressable
                   disabled={fontScale <= MIN_FONT_SCALE}
                   onPress={() => {
+                    collapsePickers();
                     triggerHaptic('tick');
                     setFontScale(fontScale - FONT_SCALE_STEP);
                   }}
@@ -413,6 +556,7 @@ function SettingsContent() {
                 </Pressable>
                 <Pressable
                   onPress={() => {
+                    collapsePickers();
                     triggerHaptic('tick');
                     setFontScale(1);
                   }}
@@ -439,6 +583,7 @@ function SettingsContent() {
                 <Pressable
                   disabled={fontScale >= MAX_FONT_SCALE}
                   onPress={() => {
+                    collapsePickers();
                     triggerHaptic('tick');
                     setFontScale(fontScale + FONT_SCALE_STEP);
                   }}
@@ -480,6 +625,7 @@ function SettingsContent() {
               <Switch
                 value={state.settings.hapticsEnabled}
                 onValueChange={(next) => {
+                  collapsePickers();
                   setHaptics(next);
                   if (next) triggerHaptic('toggleOn');
                 }}
@@ -507,6 +653,7 @@ function SettingsContent() {
               <Switch
                 value={state.settings.soundsEnabled}
                 onValueChange={(next) => {
+                  collapsePickers();
                   setSounds(next);
                   if (next) playSound('correct');
                 }}
@@ -534,6 +681,7 @@ function SettingsContent() {
                   <Pressable
                     key={g}
                     onPress={() => {
+                      collapsePickers();
                       triggerHaptic('tick');
                       setDailyGoal(g);
                     }}
@@ -698,7 +846,7 @@ function SettingsContent() {
               </Text>
             </View>
             <Text style={[styles.aboutMeta, { color: theme.textSecondary, fontFamily: fonts.mono }]}>
-              v1.6.0 · {MODULES.length} tracks · {ALL_NOTES.length} guides · {ALL_FLASHCARDS.length} cards · {ALL_MCQS.length} MCQs · {INCIDENT_LABS.length} labs
+              v1.7.0 · {MODULES.length} tracks · {ALL_NOTES.length} guides · {ALL_FLASHCARDS.length} cards · {ALL_MCQS.length} MCQs · {INCIDENT_LABS.length} labs
             </Text>
 
             <View style={[styles.privacyBanner, { backgroundColor: theme.successSoft, borderColor: theme.borderSuccess }]}>
@@ -712,6 +860,27 @@ function SettingsContent() {
               <Text style={[styles.creditsText, { color: theme.textSecondary, fontFamily: fonts.regular }]}>
                 Developed by <Text style={{ color: theme.textPrimary, fontFamily: fonts.semibold }}>Nagraj Naik</Text>
               </Text>
+              <Pressable
+                hitSlop={8}
+                onPress={() => {
+                  triggerHaptic('tick');
+                  void Linking.openURL('https://www.linkedin.com/in/nagraj-naik-314710154/').catch(() => {
+                    notify('Unable to Open Link', 'Could not open LinkedIn on this device.');
+                  });
+                }}
+                accessibilityRole="link"
+                accessibilityLabel="Open Nagraj Naik's LinkedIn profile"
+                style={({ pressed }) => [
+                  styles.linkedinBtn,
+                  {
+                    backgroundColor: 'rgba(10, 102, 194, 0.14)',
+                    borderColor: 'rgba(10, 102, 194, 0.30)',
+                    opacity: pressed ? 0.65 : 1,
+                  },
+                ]}
+              >
+                <Linkedin size={14} color="#0A66C2" strokeWidth={2.2} />
+              </Pressable>
             </View>
           </GlassCard>
         </View>
@@ -787,23 +956,66 @@ const styles = StyleSheet.create({
   presetLabel: {
     fontSize: 12.2,
   },
-  compactGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-    marginTop: 10,
-  },
-  accentChip: {
+  swatchRail: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    marginTop: 10,
+    paddingHorizontal: 2,
+  },
+  swatchRing: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchRingCompact: {
+    width: 33,
+    height: 33,
+    borderRadius: 16.5,
+  },
+  swatchCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchCircleCompact: {
+    width: 23,
+    height: 23,
+    borderRadius: 11.5,
+  },
+  highlightPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    paddingHorizontal: 2,
+  },
+  previewPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
   },
-  accentChipText: {
-    fontSize: 12,
+  previewPillText: {
+    fontSize: 9.5,
+    letterSpacing: 0.4,
+  },
+  previewDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: 'auto',
+  },
+  previewCaption: {
+    fontSize: 11.5,
   },
   fontGrid: {
     flexDirection: 'row',
@@ -838,14 +1050,27 @@ const styles = StyleSheet.create({
   },
   creditsBox: {
     marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
     borderRadius: APP_RADIUS.sm,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
   creditsText: {
+    flex: 1,
     fontSize: 12.5,
     lineHeight: 17,
+  },
+  linkedinBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   switchRow: {
     flexDirection: 'row',

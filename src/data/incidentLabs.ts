@@ -721,16 +721,17 @@ END-EVALUATE.`,
     moduleId: 'cobol',
     level: 'senior',
     timeStamp: '03:25 AM',
-    title: 'COMP Binary Truncates Sequence Counter at 9,999',
+    title: 'COMP Binary Truncates Length at 9,999',
     severity: 'SEV-2',
-    brief: 'A CICS/MQ interface using PIC 9(4) COMP (expecting up to 30,000) suddenly wraps values above 9,999 after compiling with TRUNC(STD)!',
+    brief: 'A CICS interface using PIC 9(4) COMP (expecting up to 30,000 bytes) suddenly wraps values above 9,999 after compiling with TRUNC(STD)!',
     artifactLabel: 'COBOL · BINCOUNT (TRUNC=STD)',
     lang: 'cobol',
     code: `05 WS-MSG-LEN   PIC 9(4) COMP.
 ...
    MOVE 12500 TO WS-MSG-LEN
    * Under TRUNC(STD): stored as 2500! (truncated base-10)
-   CALL 'MQPUT' USING HCONN HOBJ MQMD MQPMO WS-MSG-LEN BUF.`,
+   EXEC CICS WRITEQ TS QUEUE(WS-Q) FROM(WS-BUF)
+        LENGTH(WS-MSG-LEN) RESP(WS-RESP) END-EXEC.`,
     suspectLine: 1,
     suspectPrompt: 'Tap the binary declaration losing the 10,000 digit under TRUNC(STD).',
     suspectHint: 'Which USAGE ignores decimal PIC caps and stores the full 2-byte binary range (0..65,535)?',
@@ -745,22 +746,22 @@ END-EVALUATE.`,
       },
       {
         label: 'Switch to COMP-1 floating point',
-        detail: 'Pass float to MQPUT',
+        detail: 'Pass float as LENGTH',
         isCorrect: false,
-        feedback: 'MQPUT expects an exact 32-bit binary integer length—passing float crashes or corrupts length!',
+        feedback: 'CICS LENGTH expects an exact binary integer—passing float corrupts the length or fails compilation!',
       },
       {
         label: 'Move WS-MSG-LEN to PIC X(4)',
         detail: 'Store as EBCDIC text',
         isCorrect: false,
-        feedback: 'MQPUT interprets EBCDIC digits ("1250") as a massive binary integer, failing with MQRC 2010.',
+        feedback: 'Interpreting EBCDIC digits ("1250") as binary produces a huge invalid length (triggering LENGERR / AEIV).',
       },
     ],
     fixSnippetLabel: 'TRUNC-PROOF NATIVE BINARY',
     fixSnippet: `05 WS-MSG-LEN   PIC S9(9) COMP-5.  * Exact fullword binary
 * Or keep 2 bytes with full 0..65535 range:
 05 WS-HALF-LEN  PIC 9(4)  COMP-5.`,
-    postMortem: 'For IBM MQ/CICS/API lengths and system offsets, prefer COMP-5 so TRUNC(STD) vs TRUNC(OPT) vs TRUNC(BIN) can never silently corrupt values.',
+    postMortem: 'For CICS lengths, file buffers, and system offsets, prefer COMP-5 so TRUNC(STD) vs TRUNC(OPT) vs TRUNC(BIN) can never silently corrupt values.',
   },
 
   // ==================== DB2 (7: 2 existing fixed + 5 new) ====================
@@ -1103,204 +1104,200 @@ CUSTTS   TS   0001  COPY       -- COPY-PENDING!
     postMortem: 'Reason 00C90088 = deadlock (cyclic wait) vs 00C9008E = timeout (IRLM wait limit). Standardize update order across all apps touching shared tables.',
   },
 
-  // ==================== IBM MQ (2) ====================
+  // ==================== CICS (4) ====================
   {
-    id: 'lab-mq-1',
-    moduleId: 'mq',
+    id: 'lab-cics-1',
+    moduleId: 'cics',
     level: 'starter',
-    timeStamp: '09:15 AM',
-    title: 'Queue Full (MQRC 2053) Spike',
-    severity: 'SEV-1',
-    brief: 'Upstream order producers suddenly fail with MQRC 2053. You run MQSC triage and inspect PAY.REQ.Q.',
-    artifactLabel: 'MQSC · DIS QLOCAL',
-    lang: 'mq',
-    code: `AMQ8409I: Display Queue details.
-   QUEUE(PAY.REQ.Q)            TYPE(QLOCAL)
-   CURDEPTH(50000)             MAXDEPTH(50000)
-   IPPROCS(0)                  OPPROCS(14)
-   PUT(ENABLED)                GET(ENABLED)`,
-    suspectLine: 4,
-    suspectPrompt: 'Tap the diagnostic line explaining WHY the queue filled up.',
-    suspectHint: 'Which counter reports how many consumers are reading the queue?',
-    suspectExplain: 'IPPROCS(0) means ZERO consumers currently have PAY.REQ.Q open for reading, while 14 producers (OPPROCS) keep pushing messages.',
-    fixPrompt: 'What is your immediate safe action?',
-    options: [
-      {
-        label: 'Restart/investigate the consumer & trigger monitor before raising MAXDEPTH',
-        detail: 'Check why the reader stopped (CICS txn, MQRC 2035/2009, abend)',
-        isCorrect: true,
-        feedback: 'Restore the reader first—raising MAXDEPTH blindly only delays saturation.',
-      },
-      {
-        label: 'Run CLEAR QLOCAL(PAY.REQ.Q)',
-        detail: 'Wipe all 50,000 queued payment messages',
-        isCorrect: false,
-        feedback: 'Catastrophic data loss! Never clear a production payment queue.',
-      },
-      {
-        label: 'Set GET(DISABLED) on PAY.REQ.Q',
-        detail: 'Block any program from reading',
-        isCorrect: false,
-        feedback: 'Prevents the queue from draining even after the consumer recovers.',
-      },
-    ],
-    fixSnippetLabel: 'CHECK HANDLE & DRAIN SAFELY',
-    fixSnippet: `DIS QSTATUS(PAY.REQ.Q) TYPE(QUEUE) MSGAGE UNCOM
-DIS QSTATUS(PAY.REQ.Q) TYPE(HANDLE)
-/* Restart consumer -> verify IPPROCS > 0 & CURDEPTH falling */`,
-    postMortem: 'Alert on IPPROCS=0 AND rising MSGAGE before CURDEPTH ever reaches MAXDEPTH.',
-  },
-  {
-    id: 'lab-mq-2',
-    moduleId: 'mq',
-    level: 'senior',
-    timeStamp: '04:05 AM',
-    title: 'CICS MQ Consumer Throws MQRC 2012',
-    severity: 'SEV-1',
-    brief: 'A ported batch-to-CICS COBOL consumer fails immediately after processing its first message with MQRC 2012.',
-    artifactLabel: 'CICS-COBOL · MQWORKER',
-    lang: 'mq',
-    code: `CALL 'MQGET' USING HCONN HOBJ MQMD MQGMO BUF-LEN BUF
-IF COMPCODE = 0
-   PERFORM 2000-UPDATE-DB2-LEDGER
-   CALL 'MQCMIT' USING HCONN COMPCODE REASON
-   IF REASON NOT = 0
-      DISPLAY 'MQ ERROR: ' REASON
-   END-IF
-END-IF`,
-    suspectLine: 4,
-    suspectPrompt: 'Tap the call illegal inside a CICS transaction runtime.',
-    suspectHint: 'CICS owns the Two-Phase Commit coordinator across Db2 + MQ.',
-    suspectExplain: 'Calling MQCMIT directly inside CICS returns MQRC 2012 (MQRC_ENVIRONMENT_ERROR)—CICS itself coordinates syncpoints across Db2 and MQ.',
-    fixPrompt: 'Select the correct CICS commit call:',
-    options: [
-      {
-        label: 'Replace MQCMIT with EXEC CICS SYNCPOINT',
-        detail: 'Coordinates both Db2 and MQ updates atomically (2PC)',
-        isCorrect: true,
-        feedback: 'Exact! EXEC CICS SYNCPOINT commits (or rolls back) BOTH Db2 and MQ together inside the same UOW.',
-      },
-      {
-        label: 'Switch to MQPUT1',
-        detail: 'Reopen the queue on each call',
-        isCorrect: false,
-        feedback: 'MQPUT1 sends outbound messages; it does not fix invalid syncpoint commits in CICS.',
-      },
-      {
-        label: 'Set MQPER-NONPERSISTENT',
-        detail: 'Disable recovery logging',
-        isCorrect: false,
-        feedback: 'Loses durability on restarts and still fails with MQRC 2012 on MQCMIT.',
-      },
-    ],
-    fixSnippetLabel: 'ATOMIC CICS 2-PHASE COMMIT',
-    fixSnippet: `IF WS-OK = 'Y'
-   EXEC CICS SYNCPOINT END-EXEC
-ELSE
-   EXEC CICS SYNCPOINT ROLLBACK END-EXEC
-END-IF`,
-    postMortem: 'Inside CICS, let CICS own the UOW; inside batch touching Db2+MQ, coordinate via RRS or idempotency keys.',
-  },
-
-  // ==================== APIS (2) ====================
-  {
-    id: 'lab-apis-1',
-    moduleId: 'apis',
-    level: 'starter',
-    timeStamp: '10:20 AM',
-    title: 'Mobile Checkout Loses Pennies',
+    timeStamp: '10:05 AM',
+    title: 'CICS Screen Abends With AEI9 (MAPFAIL)',
     severity: 'SEV-2',
-    brief: 'Finance reports $0.01 rounding mismatches on large wire transfers via a new z/OS Connect JSON API, plus blank array items.',
-    artifactLabel: 'OPENAPI · RESPONSE JSON',
-    lang: 'json',
-    code: `{
-  "acctId": "9001423   ",
-  "amount": 100000000000.10000002,
-  "items": [
-    { "code": "WIRE" },
-    { "code": "" }
-  ]
-}`,
-    suspectLine: 3,
-    suspectPrompt: 'Tap the JSON line introducing binary float precision drift.',
-    suspectHint: 'How should high-precision COMP-3 money be serialized in JSON?',
-    suspectExplain: 'Large COMP-3 decimals (e.g., PIC S9(13)V99) exceed exact IEEE-754 float precision in JS/mobile JSON parsers, silently corrupting cents.',
-    fixPrompt: 'Choose the right API contract fix:',
+    brief: 'Tellers report their customer inquiry terminal crashes with AEI9 whenever they press Enter without changing any field.',
+    artifactLabel: 'CICS-COBOL · CUSTM1',
+    lang: 'cobol',
+    code: `EVALUATE TRUE
+  WHEN EIBCALEN = 0
+       PERFORM 1000-SEND-EMPTY-MAP
+  WHEN EIBAID = DFHENTER
+       EXEC CICS RECEIVE MAP('CUSTM1') MAPSET('CUSTMS')
+            INTO(CUSTM1I) END-EXEC
+END-EVALUATE.`,
+    suspectLine: 5,
+    suspectPrompt: 'Tap the command crashing when zero MDTs arrive on Enter.',
+    suspectHint: 'Where is RESP() missing on the BMS receive statement?',
+    suspectExplain: 'When zero fields have MDT ON (untouched Enter or Clear), RECEIVE MAP raises MAPFAIL (EIBRESP=36). Without RESP(), DFHEIP abends the task with AEI9.',
+    fixPrompt: 'Choose the clean production fix:',
     options: [
       {
-        label: 'Serialize money as decimal strings & honor OCCURS DEPENDING ON',
-        detail: 'Emit "100000000000.10", trim PIC X spaces, drop unpopulated elements',
+        label: 'Add RESP(WS-RESP) and handle DFHRESP(MAPFAIL) gracefully',
+        detail: 'Check EIBAID for CLEAR/PF3 first, then re-send message on MAPFAIL',
         isCorrect: true,
-        feedback: 'Clean copybook-to-JSON contract! Decimal strings preserve exact scale V99 across every client.',
+        feedback: 'Exact! Structured RESP() stops AEI9 and gives tellers a helpful prompt instead of crashing.',
       },
       {
-        label: 'Convert COBOL field to COMP-1',
-        detail: 'Store single-precision float on z/OS too',
+        label: 'Replace RECEIVE MAP with EXEC CICS RETURN',
+        detail: 'Skip reading screen input entirely',
         isCorrect: false,
-        feedback: 'Makes rounding drift worse—never store currency in floating point.',
+        feedback: 'Breaks the entire screen—no user input would ever be processed.',
       },
       {
-        label: 'Return HTTP 500 on amounts > $10,000',
-        detail: 'Block large transfers at gateway',
+        label: 'Change EIBCALEN = 0 to EIBCALEN = 1',
+        detail: 'Force initial map send',
         isCorrect: false,
-        feedback: 'Breaks legitimate customer transfers instead of fixing JSON serialization.',
+        feedback: 'Never hardcode EIBCALEN; it is 0 only on initial transaction launch.',
       },
     ],
-    fixSnippetLabel: 'PRECISION-SAFE CONTRACT',
-    fixSnippet: `{
-  "acctId": "9001423",
-  "amount": "100000000000.10",
-  "items": [{ "code": "WIRE" }]
-}`,
-    postMortem: 'Standardize API mapping rules early: trim PIC X, ISO-8601 dates, decimal strings for currency, exact array lengths.',
+    fixSnippetLabel: 'MAPFAIL-SAFE RECEIVE MAP',
+    fixSnippet: `EXEC CICS RECEIVE MAP('CUSTM1') MAPSET('CUSTMS')
+     INTO(CUSTM1I) RESP(WS-RESP) END-EXEC.
+IF WS-RESP = DFHRESP(MAPFAIL)
+   MOVE 'ENTER AN ACCOUNT ID' TO MSGO
+END-IF.`,
+    postMortem: 'Always handle DFHRESP(MAPFAIL) on RECEIVE MAP and inspect EIBAID (DFHCLEAR, DFHPF3) before receiving.',
   },
   {
-    id: 'lab-apis-2',
-    moduleId: 'apis',
-    level: 'senior',
-    timeStamp: '11:32 AM',
-    title: 'External Cloud Lag Exhausts CICS MAXTASK',
+    id: 'lab-cics-2',
+    moduleId: 'cics',
+    level: 'mid',
+    timeStamp: '02:18 PM',
+    title: 'ASRA (S0C7) Inside Live Inquiry Transaction',
     severity: 'SEV-1',
-    brief: 'An external fraud API slowed to 9s latency. Within 60 seconds, unrelated balance inquiries began failing with HTTP 503!',
-    artifactLabel: 'CICS API REQUESTER · CONFIG',
-    lang: 'cmd',
-    code: `zcon-requester:
-  endpoint: https://fraud-vendor.example/score
-  connectTimeoutMs: 5000
-  readTimeoutMs: 0   * waits forever!
-  retryPolicy: blind_retry_3x
-  circuitBreaker: disabled`,
-    suspectLine: 4,
-    suspectPrompt: 'Tap the config line pinning finite CICS task slots indefinitely.',
-    suspectHint: 'What does readTimeoutMs: 0 allow during a vendor slowdown?',
-    suspectExplain: 'Zero read timeout + blind retries pin CICS tasks indefinitely waiting on the cloud vendor until MAXTASK stalls the whole region.',
-    fixPrompt: 'Choose the resilient production fix:',
+    brief: 'An online fee calculator crashes with ASRA on one specific account. You trap it in Xpediter/CICS (XPED) with matching DDIO.',
+    artifactLabel: 'XPED · CICS SOURCE TRAP',
+    lang: 'cobol',
+    code: `00412  MOVE ACCT-RAW-FEE TO WS-FEE-PK
+00413  COMPUTE WS-TOTAL = WS-BAL + WS-FEE-PK
+* XPED PEEK ACCT-RAW-FEE HEX => 40404040`,
+    suspectLine: 2,
+    suspectPrompt: 'Tap the COBOL verb throwing ASRA (S0C7) on EBCDIC spaces.',
+    suspectHint: 'Which statement executes packed-decimal arithmetic on X"40404040"?',
+    suspectExplain: 'ACCT-RAW-FEE holds EBCDIC spaces (X"40404040"). Line 00413 performs packed arithmetic on invalid numeric bytes—instant ASRA / S0C7!',
+    fixPrompt: 'How do you fix it cleanly after verifying in Xpediter?',
     options: [
       {
-        label: 'Set strict read timeout + circuit breaker + Idempotency-Key',
-        detail: 'Fail fast to protect CICS tasks and avoid duplicate writes on retry',
+        label: 'Guard with IF NUMERIC before moving/computing, and initialize source records',
+        detail: 'Route blank fee records safely to 0 or an error message',
         isCorrect: true,
-        feedback: 'Senior-grade resilience! Fast timeouts + circuit breakers isolate slow external dependencies cleanly.',
+        feedback: 'Clean fix! Using XPED PEEK HEX confirms X"40" spaces in seconds, and IF NUMERIC prevents ASRA permanently.',
       },
       {
-        label: 'Disable RACF/TLS to speed up calls',
-        detail: 'Remove auth overhead',
+        label: 'Run CEMT SET PROG(FEECALC) PHASEIN alone',
+        detail: 'Reload the exact same binary',
         isCorrect: false,
-        feedback: 'Severe security breach and does nothing for vendor hang latency.',
+        feedback: 'Reloading unchanged code still abends ASRA on the same bad bytes.',
       },
       {
-        label: 'Increase retries to 10x with 0ms delay',
-        detail: 'Hammer the vendor faster',
+        label: 'Switch from XPED to CEDF to suppress ASRA',
+        detail: 'Use CEDF instead of Xpediter',
         isCorrect: false,
-        feedback: 'Triggers a retry storm that amplifies outages across cloud and z/OS.',
+        feedback: 'CEDF neither suppresses ASRA nor inspects COBOL arithmetic lines.',
       },
     ],
-    fixSnippetLabel: 'RESILIENT REQUESTER PROFILE',
-    fixSnippet: `  connectTimeoutMs: 800
-  readTimeoutMs: 1500
-  circuitBreaker: open_after_5_failures_30s
-  retryPolicy: exp_backoff_jitter (GET or Idempotency-Key only)`,
-    postMortem: 'Never let an outbound cloud call run unbounded inside CICS—protect core MIPS and MAXTASK.',
+    fixSnippetLabel: 'NUMERIC GUARD BEFORE ARITHMETIC',
+    fixSnippet: `IF ACCT-RAW-FEE-N NUMERIC
+   MOVE ACCT-RAW-FEE-N TO WS-FEE-PK
+ELSE
+   MOVE ZERO TO WS-FEE-PK
+END-IF.
+COMPUTE WS-TOTAL = WS-BAL + WS-FEE-PK.`,
+    postMortem: 'Use Xpediter/CICS (XPED + synced DDIO) to catch ASRA before abending and confirm raw hex bytes via PEEK.',
+  },
+  {
+    id: 'lab-cics-3',
+    moduleId: 'cics',
+    level: 'mid',
+    timeStamp: '11:45 AM',
+    title: 'COMMAREA Exceeds 32 KB Limit (AEIV)',
+    severity: 'SEV-2',
+    brief: 'A new multi-order summary screen expanded its LINK payload to 48,000 bytes and immediately abended with AEIV (LENGERR).',
+    artifactLabel: 'CICS-COBOL · ORDLIST',
+    lang: 'cobol',
+    code: `01 WS-ORDER-BUF  PIC X(48000).
+EXEC CICS LINK PROGRAM('ORDSUMM')
+     COMMAREA(WS-ORDER-BUF)
+     LENGTH(48000)
+     RESP(WS-RESP)
+END-EXEC.`,
+    suspectLine: 3,
+    suspectPrompt: 'Tap the LINK option violating the 32,767-byte CICS ceiling.',
+    suspectHint: 'Which legacy parameter cannot carry 48,000 bytes?',
+    suspectExplain: 'COMMAREA has a hard IBM limit of 32,767 bytes (32 KB). Passing 48,000 bytes triggers LENGERR (EIBRESP=22, abend AEIV).',
+    fixPrompt: 'Choose the modern IBM-recommended architecture:',
+    options: [
+      {
+        label: 'Migrate payload to a Channel & named BIT Container',
+        detail: 'No 32 KB limit, clean decoupling, and preserves COMP-3 fields',
+        isCorrect: true,
+        feedback: 'Modern CICS standard! Channels & Containers eliminate the 32 KB cap cleanly.',
+      },
+      {
+        label: 'Change LENGTH(48000) to LENGTH(32767)',
+        detail: 'Truncate the trailing 15 KB of orders',
+        isCorrect: false,
+        feedback: 'Silently drops customer orders and corrupts summary totals!',
+      },
+      {
+        label: 'Compile with TRUNC(OPT)',
+        detail: 'Adjust COBOL binary truncation',
+        isCorrect: false,
+        feedback: 'Compiler option TRUNC has zero effect on the CICS COMMAREA 32 KB limit.',
+      },
+    ],
+    fixSnippetLabel: 'CHANNEL & CONTAINER HANDOFF',
+    fixSnippet: `EXEC CICS PUT CONTAINER('ORD-REQ') CHANNEL('ORD-CH')
+     FROM(WS-ORDER-BUF) FLENGTH(48000) BIT RESP(WS-RESP)
+END-EXEC.
+EXEC CICS LINK PROGRAM('ORDSUMM')
+     CHANNEL('ORD-CH') RESP(WS-RESP)
+END-EXEC.`,
+    postMortem: 'Use Channels & Containers for all new CICS interfaces—especially payloads >32 KB or UTF-8/EBCDIC text.',
+  },
+  {
+    id: 'lab-cics-4',
+    moduleId: 'cics',
+    level: 'senior',
+    timeStamp: '03:12 AM',
+    title: 'Illegal EXEC SQL COMMIT Breaks CICS-Db2 2PC',
+    severity: 'SEV-1',
+    brief: 'A ported batch-to-CICS COBOL-Db2 module updates both a recoverable VSAM audit file and Db2, then executes EXEC SQL COMMIT directly.',
+    artifactLabel: 'CICS-DB2 · LEDGERUP',
+    lang: 'cobol',
+    code: `EXEC CICS WRITE FILE('AUDFILE') FROM(WS-AUD)
+     RIDFLD(WS-KEY) RESP(WS-RESP) END-EXEC.
+EXEC SQL UPDATE PROD.LEDGER SET BAL = :WS-BAL END-EXEC.
+EXEC SQL COMMIT END-EXEC.`,
+    suspectLine: 4,
+    suspectPrompt: 'Tap the line violating CICS Two-Phase Commit ownership.',
+    suspectHint: 'Which runtime coordinates commits across VSAM and Db2 in CICS?',
+    suspectExplain: 'CICS is the syncpoint coordinator inside online tasks. Calling EXEC SQL COMMIT directly inside CICS fails/breaks atomic coordination across VSAM and Db2.',
+    fixPrompt: 'Select the safe CICS commit call:',
+    options: [
+      {
+        label: 'Replace EXEC SQL COMMIT with EXEC CICS SYNCPOINT',
+        detail: 'Commits or rolls back VSAM + Db2 atomically together',
+        isCorrect: true,
+        feedback: 'Spot on! EXEC CICS SYNCPOINT coordinates all recoverable resources in one Two-Phase Commit.',
+      },
+      {
+        label: 'Replace EXEC SQL COMMIT with STOP RUN',
+        detail: 'Terminate the run unit immediately',
+        isCorrect: false,
+        feedback: 'STOP RUN is forbidden in CICS and leaves updates improperly terminated.',
+      },
+      {
+        label: 'Omit the VSAM RESP() check',
+        detail: 'Ignore file write failures',
+        isCorrect: false,
+        feedback: 'Masks audit loss and still breaks CICS commit governance.',
+      },
+    ],
+    fixSnippetLabel: 'ATOMIC CICS SYNCPOINT',
+    fixSnippet: `IF WS-RESP = DFHRESP(NORMAL) AND SQLCODE = 0
+   EXEC CICS SYNCPOINT RESP(WS-RESP) END-EXEC
+ELSE
+   EXEC CICS SYNCPOINT ROLLBACK RESP(WS-RESP) END-EXEC
+END-IF.`,
+    postMortem: 'Inside CICS, let CICS own every unit of work via EXEC CICS SYNCPOINT / SYNCPOINT ROLLBACK.',
   },
 
   // ==================== SCHEDULERS (2: CA 7 + Control-M) ====================
@@ -1687,6 +1684,153 @@ SELECT ACCT_ID, TXN_DT, AMT
  );`,
     postMortem: 'Before any prod UPDATE/DELETE, run SELECT COUNT(*) with the identical WHERE clause inside a transaction and verify before COMMIT.',
   },
+
+  // ==================== REXX (3) ====================
+  {
+    id: 'lab-rexx-1',
+    moduleId: 'rexx',
+    level: 'starter',
+    timeStamp: '08:25 AM',
+    title: 'SYSPROC EXEC Crashes as CLIST',
+    severity: 'SEV-2',
+    brief: 'A developer copied a new health-check script into a shared SYSPROC library, and TSO fails immediately on line 2 with CLIST syntax errors.',
+    artifactLabel: 'TSO · SYSPROC(CHKJOB)',
+    lang: 'rexx',
+    code: `/* Nightly job status checker */
+SIGNAL ON NOVALUE
+PARSE ARG jobName
+SAY 'Checking' jobName
+EXIT 0`,
+    suspectLine: 1,
+    suspectPrompt: 'Tap the line missing the mandatory SYSPROC interpreter marker.',
+    suspectHint: 'How does TSO tell REXX apart from legacy CLIST inside SYSPROC?',
+    suspectExplain: 'Line 1 lacks the word REXX inside its comment. TSO treats the member as a CLIST and aborts on REXX keywords like SIGNAL and PARSE.',
+    fixPrompt: 'Choose the clean fix:',
+    options: [
+      {
+        label: 'Place /* REXX */ on line 1 (or move the script to SYSEXEC)',
+        detail: 'Tells TSO explicitly to run the REXX interpreter',
+        isCorrect: true,
+        feedback: 'Spot on! Line 1 /* REXX */ works in both SYSPROC and SYSEXEC cleanly.',
+      },
+      {
+        label: 'Remove SIGNAL ON NOVALUE',
+        detail: 'Hide the first keyword error',
+        isCorrect: false,
+        feedback: 'TSO still parses the script as CLIST and crashes on PARSE ARG / SAY.',
+      },
+      {
+        label: 'Change EXIT 0 to STOP RUN',
+        detail: 'Use COBOL exit verb',
+        isCorrect: false,
+        feedback: 'STOP RUN is invalid in both REXX and CLIST.',
+      },
+    ],
+    fixSnippetLabel: 'VALID REXX HEADER',
+    fixSnippet: `/* REXX - Nightly job status checker */
+SIGNAL ON NOVALUE
+PARSE ARG jobName
+SAY 'Checking' jobName
+EXIT 0`,
+    postMortem: 'Always start every REXX script with /* REXX */ on line 1 regardless of library.',
+  },
+  {
+    id: 'lab-rexx-2',
+    moduleId: 'rexx',
+    level: 'mid',
+    timeStamp: '09:40 AM',
+    title: 'Second Run Fails With IKJ56246I (File In Use)',
+    severity: 'SEV-2',
+    brief: 'A TSO REXX tool runs once cleanly, then crashes on the second invocation saying INDD is already allocated and busy.',
+    artifactLabel: 'REXX · READLOG',
+    lang: 'rexx',
+    code: `/* REXX */
+ADDRESS TSO "ALLOC FI(INDD) DA('PROD.APP.LOG') SHR"
+ADDRESS MVS "EXECIO * DISKR INDD (STEM rec."
+SAY 'Read' rec.0 'rows'
+EXIT 0`,
+    suspectLine: 3,
+    suspectPrompt: 'Tap the EXECIO line leaving the dataset open without closing.',
+    suspectHint: 'Which EXECIO keyword flushes buffers and closes INDD?',
+    suspectExplain: 'Omitting FINIS leaves INDD open—and omitting FREE FI(INDD) leaves the DD allocated in the TSO session, triggering IKJ56246I on rerun.',
+    fixPrompt: 'How do you make the EXEC safely re-runnable?',
+    options: [
+      {
+        label: 'Add FINIS to EXECIO, REUSE on ALLOC, and FREE FI(INDD) before EXIT',
+        detail: 'Closes the dataset cleanly and releases the ENQ every run',
+        isCorrect: true,
+        feedback: 'Clean hygiene! FINIS + FREE FI prevents IKJ56246I and dataset contention.',
+      },
+      {
+        label: 'Switch SHR to OLD on ALLOC',
+        detail: 'Ask for exclusive lock',
+        isCorrect: false,
+        feedback: 'Still fails IKJ56246I and blocks concurrent batch readers unnecessarily.',
+      },
+      {
+        label: 'Replace rec. with rec.0 in STEM',
+        detail: 'Drop the trailing dot',
+        isCorrect: false,
+        feedback: 'Invalid stem syntax; does nothing to close or free INDD.',
+      },
+    ],
+    fixSnippetLabel: 'CLEAN ALLOC / FINIS / FREE',
+    fixSnippet: `ADDRESS TSO "ALLOC FI(INDD) DA('PROD.APP.LOG') SHR REUSE"
+ADDRESS MVS "EXECIO * DISKR INDD (STEM rec. FINIS"
+ADDRESS TSO "FREE FI(INDD)"`,
+    postMortem: 'Every ALLOC in REXX should pair with (FINIS on final EXECIO and FREE FI(dd) on every exit path.',
+  },
+  {
+    id: 'lab-rexx-3',
+    moduleId: 'rexx',
+    level: 'senior',
+    timeStamp: '04:10 PM',
+    title: 'Subroutine Drops Arg 2 & Hides Stem Data',
+    severity: 'SEV-1',
+    brief: 'A REXX report script calls ADDROW with two arguments, yet mode arrives empty and log.0 stays 0 in the main loop!',
+    artifactLabel: 'REXX · BUILDREP',
+    lang: 'rexx',
+    code: `/* REXX */
+log.0 = 0
+CALL ADDROW 'PAYDLY01', 'OK'
+SAY 'Entries:' log.0   /* prints 0! */
+EXIT 0
+ADDROW: PROCEDURE EXPOSE log
+  PARSE ARG job mode
+  n = log.0 + 1; log.0 = n; log.n = job mode
+  RETURN`,
+    suspectLine: 6,
+    suspectPrompt: 'Tap the PROCEDURE header failing to expose compound stem log.',
+    suspectHint: 'What single character turns scalar log into compound stem log.?',
+    suspectExplain: 'EXPOSE log shares only a scalar variable named LOG—not log.0 or log.1! On top of that, PARSE ARG job mode lacks a comma for the two CALL arguments.',
+    fixPrompt: 'Select the complete fix for both bugs:',
+    options: [
+      {
+        label: 'Use PROCEDURE EXPOSE log. AND PARSE ARG job, mode',
+        detail: 'Trailing dot exposes the entire stem; comma splits CALL arg 1 and arg 2',
+        isCorrect: true,
+        feedback: 'Sharp catch! Both classic REXX interview bugs fixed in two characters.',
+      },
+      {
+        label: 'Remove EXPOSE entirely',
+        detail: 'Hide even more variables from the subroutine',
+        isCorrect: false,
+        feedback: 'Makes log completely local so log.0 remains 0 forever.',
+      },
+      {
+        label: 'Change log.0 to LOG0 everywhere',
+        detail: 'Remove dots completely',
+        isCorrect: false,
+        feedback: 'Breaks REXX compound arrays and still misses the comma in PARSE ARG.',
+      },
+    ],
+    fixSnippetLabel: 'EXPOSED STEM + COMMA PARSE ARG',
+    fixSnippet: `ADDROW: PROCEDURE EXPOSE log.
+  PARSE ARG job, mode
+  n = log.0 + 1; log.0 = n; log.n = job mode
+  RETURN`,
+    postMortem: 'Always remember the two REXX dots/commas: EXPOSE stem. (dot!) and PARSE ARG a, b (comma for CALL args!).',
+  },
 ];
 
 export const LAB_COUNT_BY_MODULE: Record<ModuleId, number> = INCIDENT_LABS.reduce(
@@ -1694,5 +1838,5 @@ export const LAB_COUNT_BY_MODULE: Record<ModuleId, number> = INCIDENT_LABS.reduc
     acc[lab.moduleId] = (acc[lab.moduleId] ?? 0) + 1;
     return acc;
   },
-  { jcl: 0, cobol: 0, db2: 0, sql: 0, mq: 0, apis: 0, schedulers: 0, scm: 0 }
+  { jcl: 0, cobol: 0, db2: 0, cics: 0, sql: 0, schedulers: 0, scm: 0, rexx: 0 }
 );

@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { INCIDENT_LABS } from '@/data/incidentLabs';
 import {
   ALL_FLASHCARDS,
   ALL_MCQS,
@@ -25,6 +26,7 @@ import type {
   AppSettings,
   CardProgress,
   FontPreset,
+  HighlightAccent,
   McqProgress,
   ModuleId,
   NoteProgress,
@@ -52,6 +54,7 @@ import { shiftDateKey } from '@/utils/date';
 import type { CardRating } from '@/types/app';
 
 const STORAGE_KEY = '@zprep_mainframe:state_v1';
+const VALID_LAB_IDS = new Set(INCIDENT_LABS.map((l) => l.id));
 
 export interface ModuleSummaryMetrics {
   moduleId: ModuleId;
@@ -121,6 +124,7 @@ interface AppStoreValue {
   moduleMetrics: Record<ModuleId, ModuleSummaryMetrics>;
   setThemeMode: (mode: ThemeMode) => void;
   setThemeAccent: (accent: ThemeAccent) => void;
+  setHighlightAccent: (accent: HighlightAccent) => void;
   toggleOledBlack: (enabled: boolean) => void;
   setFontPreset: (preset: FontPreset) => void;
   setFontScale: (scale: number) => void;
@@ -221,6 +225,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const setThemeMode = useCallback((themeMode: ThemeMode) => updateSettings({ themeMode }), [updateSettings]);
   const setThemeAccent = useCallback((themeAccent: ThemeAccent) => updateSettings({ themeAccent }), [updateSettings]);
+  const setHighlightAccent = useCallback((highlightAccent: HighlightAccent) => updateSettings({ highlightAccent }), [updateSettings]);
   const toggleOledBlack = useCallback(
     (enabled: boolean) =>
       mutateState((prev) => ({
@@ -589,8 +594,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const theme = useMemo(
-    () => buildThemePalette(state.settings.themeMode, state.settings.themeAccent, state.settings.oledBlack),
-    [state.settings.oledBlack, state.settings.themeAccent, state.settings.themeMode]
+    () =>
+      buildThemePalette(
+        state.settings.themeMode,
+        state.settings.themeAccent,
+        state.settings.oledBlack,
+        state.settings.highlightAccent
+      ),
+    [state.settings.highlightAccent, state.settings.oledBlack, state.settings.themeAccent, state.settings.themeMode]
   );
 
   const fonts = useMemo(
@@ -762,14 +773,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         dailyGoal: state.stats.dailyGoal,
         xp: state.stats.xp,
         rank: getRankInfo(state.stats.xp),
-        labsCompleted: state.completedLabIds.length,
+        labsCompleted: state.completedLabIds.filter((id) => VALID_LAB_IDS.has(id)).length,
         dailyMissionDoneToday: state.dailyMissionDate === todayKey,
         last7Days,
         reviewQueueTotal,
         todayKey,
       },
     };
-  }, [state.cardProgress, state.completedLabIds.length, state.dailyMissionDate, state.mcqProgress, state.noteProgress, state.stats]);
+  }, [state.cardProgress, state.completedLabIds, state.dailyMissionDate, state.mcqProgress, state.noteProgress, state.stats]);
 
   const fontScale = clampFontScale(state.settings.fontScale ?? 1);
 
@@ -784,6 +795,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       moduleMetrics,
       setThemeMode,
       setThemeAccent,
+      setHighlightAccent,
       toggleOledBlack,
       setFontPreset,
       setFontScale,
@@ -831,6 +843,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setHaptics,
       setSounds,
       setThemeAccent,
+      setHighlightAccent,
       setThemeMode,
       state,
       submitMcqAnswer,
