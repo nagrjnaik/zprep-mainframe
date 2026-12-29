@@ -27,7 +27,7 @@ export const MODULE_FIELD_GUIDES: Record<ModuleId, ModuleFieldGuide> = {
       'Think of a JCL job as a flight plan for the OS, not a programming language. JOB declares the mission and budget, EXEC picks the aircraft (PGM or PROC), and DD plugs in every runway, fuel line, and cargo bay before takeoff.',
     warStoryTitle: '2:14 AM · The Silent Overwrite on Restart',
     warStory:
-      'A nightly extract created GDG.BILL(+1) in Step 1 and passed it via DISP=PASS into Step 3. Step 3 abended with SB37. Operations restarted at Step 3—and JCL failed immediately because temporary passed datasets vanish on restart. A 4-minute fix turned into a 90-minute full rerun.',
+      'A nightly extract created GDG.BILL(+1) in Step 1 and passed it via DISP=PASS into Step 3. Step 3 abended with SB37. Operations restarted at Step 3—and JCL failed immediately because passed/uncataloged handoffs (and &&TEMP files) do not survive step restarts. A 4-minute fix turned into a 90-minute full rerun.',
     interviewTrap:
       'Read COND=(4,LT) literally left to right: "If 4 < previous RC is TRUE, SKIP this step." RC=8 skips it; RC=4 runs it. Seniors almost always prefer IF/THEN/ELSE/ENDIF for clarity.',
     diff: {
@@ -205,7 +205,7 @@ If-Action: PGMST * CODES >C0004
     warStory:
       'A developer lengthened a field inside a shared customer copybook and promoted only 1 of 4 programs using it. The other 3 untouched COBOL programs immediately abended with S0C4/S0C7 in production. Running ACMQ (Endevor) or Impact Analysis + Audit (ChangeMan) would have caught all 3 before Freeze.',
     interviewTrap:
-      'Never bypass an Endevor C1G0265W sync warning or a ChangeMan SYNCH audit error with a force flag—merge the latest upstream source first or you will silently wipe out a teammate’s production fix.',
+      'Never bypass an Endevor SMGR116E/C sync error or a ChangeMan SYNCH audit error with a force flag—merge the latest upstream source first or you will silently wipe out a teammate’s production fix.',
     diff: {
       title: 'Safe Package Release Governance',
       lang: 'cmd',
@@ -214,11 +214,11 @@ If-Action: PGMST * CODES >C0004
 UPDATE ELEMENT 'CUSTCPY' OPTIONS OVERRIDE SIGNOUT
 INSTALL PACKAGE CHG00421 * skipped AUDIT + recompiles`,
       goodLabel: 'FULL DEPENDENCY PACKAGE',
-      goodCode: `MOVE ELEMENT 'CUSTCPY'   FROM ENV 'DEV' TO ENV 'TEST'
-MOVE ELEMENT 'CUSTPGM1'  FROM ENV 'DEV' TO ENV 'TEST'
-MOVE ELEMENT 'CUSTPGM2'  FROM ENV 'DEV' TO ENV 'TEST'
+      goodCode: `MOVE ELEMENT 'CUSTCPY'  FROM ENV 'DEV' SYS 'CUST' SUB 'APP' TYPE 'COPY' STAGE 2
+MOVE ELEMENT 'CUSTPGM1' FROM ENV 'DEV' SYS 'CUST' SUB 'APP' TYPE 'COBOL' STAGE 2
+MOVE ELEMENT 'CUSTPGM2' FROM ENV 'DEV' SYS 'CUST' SUB 'APP' TYPE 'COBOL' STAGE 2
   OPTIONS CCID 'CHG00421' COMMENT 'Include copybook impacts'
-* Run AUDIT -> FREEZE/CAST -> APPROVE -> EXECUTE/INSTALL`,
+* MOVE follows the map; run AUDIT -> CAST/FREEZE -> APPROVE -> EXECUTE`,
       why: 'Bundling every impacted program with the changed copybook guarantees aligned layouts and passing DB2 consistency tokens.',
     },
   },
@@ -229,7 +229,7 @@ MOVE ELEMENT 'CUSTPGM2'  FROM ENV 'DEV' TO ENV 'TEST'
       'Think of REXX as the duct tape and Swiss Army knife of z/OS. Put /* REXX */ on line 1, parse any messy output cleanly with PARSE, hold tables effortlessly in compound stems (totals. = 0), read whole files via EXECIO * DISKR (STEM rec. FINIS, and talk straight to TSO, ISPF, SDSF, or Db2 (DSNREXX).',
     warStoryTitle: '08:10 AM · The Uninitialized Typo & Locked DD',
     warStory:
-      'A quick audit EXEC misspelled "errCount" as "errCnt" without SIGNAL ON NOVALUE—so it printed "ERRCNT" and exited RC=0 while leaving INDD allocated (blocking the next batch step with IKJ56246I). Two guard lines make every ops tool rock solid.',
+      'A quick audit EXEC misspelled "errCount" as "errCnt" without SIGNAL ON NOVALUE—so it printed "ERRCNT" and exited RC=0 while leaving INDD allocated in the TSO session (failing the next run with IKJ56246I; cross-job ENQ contention is IKJ56225I). Two guard lines make every ops tool rock solid.',
     interviewTrap:
       'PARSE ARG a, b (comma!) separates distinct CALL arguments; PARSE ARG a b (space!) splits words inside argument 1 only. And always write PROCEDURE EXPOSE stem. with the trailing dot!',
     diff: {

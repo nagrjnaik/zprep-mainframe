@@ -157,26 +157,26 @@
       "bullets": [
         "6 JES job phases: Input → Conversion → Execution → Output → Hardcopy → Purge.",
         "Cols 1-2: // (statement), //* (comment), /* (delimiter ending inline SYSIN * data).",
-        "Cols 1-71 hold active JCL; cols 72-80 are ignored sequence numbers.",
+        "Cols 1-71 hold active JCL; col 72 is the continuation indicator (non-blank continues next line); cols 73-80 are ignored sequence numbers.",
         "Continuation: break after a comma inside cols 1-71, start next line with // + space(s) (typically col 16).",
         "Names (job, step, procstep): 1-8 chars (A-Z, 0-9, @ # $); first char cannot be a digit."
       ],
       "syntax": [
         {
           "label": "Minimal Valid Job & Continuation",
-          "code": "//* Cols 1-71 active | Cols 72-80 ignored\n//MYJOB01  JOB (ACCT,DEPT),'NAGRAJ NAIK',\n//             CLASS=A,MSGCLASS=X,NOTIFY=&SYSUID\n//STEP01   EXEC PGM=IEFBR14"
+          "code": "//* Cols 1-71 active | Col 72 cont. | Cols 73-80 ignored\n//MYJOB01  JOB (ACCT,DEPT),'NAGRAJ NAIK',\n//             CLASS=A,MSGCLASS=X,NOTIFY=&SYSUID\n//STEP01   EXEC PGM=IEFBR14"
         }
       ],
       "tip": "Dataset names (DSNs) allow up to 44 characters separated by dots; each qualifier is 1-8 characters starting with alpha or national (@ # $).",
-      "howItWorks": "Think of submitting a JCL job like handing a sealed flight plan to air-traffic control (JES2/JES3). JES reads your 80-byte cards into SPOOL (Input), checks syntax and expands PROCs into internal text (Conversion), hands the job to a free Initiator matching its CLASS to actually allocate datasets and run programs (Execution), collects SYSOUT logs/reports (Output & Hardcopy), and eventually deletes spool copies (Purge). Notice that JES2 runs jobs independently per LPAR sharing a spool (most common!), whereas JES3 centralizes scheduling across the sysplex and reserves datasets/tapes BEFORE launching the job.",
+      "howItWorks": "Think of submitting a JCL job like handing a sealed flight plan to air-traffic control (JES2/JES3). JES reads your 80-byte cards into SPOOL (Input), checks syntax and expands PROCs into internal text (Conversion), hands the job to a free Initiator matching its CLASS to actually allocate datasets and run programs (Execution), collects SYSOUT logs/reports (Output & Hardcopy), and eventually deletes spool copies (Purge). Notice that JES2 runs jobs independently per LPAR sharing a spool (most common!), whereas JES3 (removed in z/OS 3.1) centralized scheduling across the sysplex and reserved datasets/tapes BEFORE launching the job.",
       "interviewQA": [
         {
           "q": "What is the difference between JES2 and JES3?",
-          "a": "JES2 is decentralized—each z/OS LPAR selects jobs from a shared spool independently and allocates datasets step-by-step during Execution. JES3 acts as a centralized global master across a sysplex—pre-checking setup, devices, and dataset conflicts before execution starts."
+          "a": "JES2 is decentralized—each z/OS LPAR selects jobs from a shared spool independently and allocates datasets step-by-step during Execution. JES3 (removed in z/OS 3.1—legacy sites migrated to JES2) acted as a centralized global master across a sysplex, pre-checking setup, devices, and dataset conflicts before execution starts."
         },
         {
-          "q": "What happens if JCL text extends into column 72?",
-          "a": "Columns 72–80 are completely ignored by the JCL interpreter (legacy sequence numbers). Anything spilling into col 72 gets chopped off silently, causing confusing syntax errors or truncated dataset names."
+          "q": "What happens if JCL text extends into columns 72–80?",
+          "a": "Column 72 is the continuation indicator (any non-blank character signals the next line continues the statement), while columns 73–80 are ignored sequence numbers. Spilling active syntax into col 72 triggers bogus continuation errors; spilling into cols 73–80 silently truncates text."
         }
       ]
     },
@@ -228,7 +228,7 @@
       "summary": "EXEC invokes a program (PGM=) or procedure (PROC=) and decides execution flow via IF/THEN/ELSE or legacy COND.",
       "bullets": [
         "PARM='text' is strictly capped at 100 characters; use PARMDD=ddname for long parameters (up to 32,760 bytes).",
-        "COND=(4,LT) reads left-to-right: \"if 4 < prev RC is TRUE, SKIP this step.\" RC=8 skips; RC=4 runs.",
+        "COND=(4,LT) reads left-to-right: \"if 4 < prev RC is TRUE, SKIP this step.\" Omitting .stepname checks ALL prior steps; STEP COND= never overrides JOB COND=.",
         "COND=ONLY runs only if a prior step abended; COND=EVEN runs regardless of prior abend.",
         "IF/THEN/ELSE/ENDIF is clearer and supports RC comparisons, ABEND checks, and step-specific tests.",
         "STEPLIB overrides JOBLIB for the entire step unless JOBLIB DSNs are concatenated inside STEPLIB."
@@ -312,9 +312,9 @@
       "summary": "Modern z/OS storage relies on SMS-managed classes, self-maintaining PDSE libraries, and extended sequential formats.",
       "bullets": [
         "PDS requires fixed directory blocks and periodic IEBCOPY compress; deleted member space is not automatically reused.",
-        "PDSE (DSNTYPE=LIBRARY) expands directory dynamically, reuses member space, and eliminates SE37 directory-full failures.",
+        "PDSE (DSNTYPE=LIBRARY) expands directory dynamically, reuses member space, and eliminates SB14-0C directory-full failures.",
         "SMS automates placement via DATACLAS (geometry/DSNTYPE), STORCLAS (performance/tier), and MGMTCLAS (backup/expire).",
-        "Standard sequential files cap at 65,535 tracks (~4.36 GB) per volume—use DSNTYPE=LARGE for bigger extracts.",
+        "Standard sequential files cap at 65,535 tracks (~3.7 GB on 3390 DASD; >4 GB VSAM needs SMS Extended Addressability) per volume—use DSNTYPE=LARGE for bigger extracts.",
         "DSNTYPE=EXTREQ / EXTPREF enables extended-format features (striping, compression, >4 GB VSAM)."
       ],
       "syntax": [
@@ -324,11 +324,11 @@
         }
       ],
       "tip": "Use LIKE=PROD.TEMPLATE.DSN on a DD to copy DCB attributes cleanly without risking LRECL typos.",
-      "howItWorks": "A classic PDS stores members sequentially with a fixed directory block table—deleting/replacing members leaves dead holes until you run IEBCOPY Compress (and concurrent writers corrupt the directory!). PDSE (DSNTYPE=LIBRARY) behaves like a modern mini-filesystem: its directory grows automatically, dead member space is reused in real time, and concurrent reads/writes of different members stay safe—eliminating SE37 headaches completely.",
+      "howItWorks": "A classic PDS stores members sequentially with a fixed directory block table—deleting/replacing members leaves dead holes until you run IEBCOPY Compress (and concurrent writers corrupt the directory!). PDSE (DSNTYPE=LIBRARY) behaves like a modern mini-filesystem: its directory grows automatically, dead member space is reused in real time, and concurrent reads/writes of different members stay safe—eliminating SB14-0C directory-full headaches completely.",
       "interviewQA": [
         {
           "q": "Name 3 practical advantages of PDSE over PDS.",
-          "a": "(1) Space from deleted or replaced members is automatically reclaimed—no IEBCOPY compress jobs needed. (2) Directory expands dynamically—never fails with directory-full SE37. (3) Better sharing and larger member limits, plus modern Program Object support required by Enterprise COBOL v5/v6!"
+          "a": "(1) Space from deleted or replaced members is automatically reclaimed—no IEBCOPY compress jobs needed. (2) Directory expands dynamically—never fails with directory-full SB14-0C. (3) Better sharing and larger member limits, plus modern Program Object support required by Enterprise COBOL v5/v6!"
         }
       ]
     },
@@ -375,7 +375,7 @@
         "Within the same job, (+1) still refers to the newly created gen—relative numbers only shift after job end.",
         "Classic GDG caps LIMIT at 255; add EXTENDED to scale up to LIMIT(999).",
         "Always use NOEMPTY (rolls off only the oldest gen) and SCRATCH (physically deletes rolled-off dataset from disk).",
-        "DISP=MOD is invalid on a new GDG (+1)—always code DISP=(NEW,CATLG,DELETE)."
+        "Although DISP=(MOD,DELETE,DELETE) is valid on a new GDG (+1) (z/OS treats it like NEW when absent), prefer explicit DISP=(NEW,CATLG,DELETE) for clarity when creating a new generation."
       ],
       "syntax": [
         {
@@ -399,8 +399,8 @@
           "a": "You MUST code (+1)! z/OS locks relative generation numbers at job initiation and rolls the catalog forward only at job completion. Coding (0) in Step 2 would silently process yesterday's generation instead of today's output."
         },
         {
-          "q": "What happens if you code DISP=MOD on a brand-new GDG(+1)?",
-          "a": "It is invalid/fails because a new (+1) generation does not exist yet to append onto (MOD is only allowed on an existing generation like (0)). Always use DISP=(NEW,CATLG,DELETE)."
+          "q": "Is DISP=MOD allowed on a brand-new GDG(+1) generation?",
+          "a": "In z/OS MVS JCL, DISP=MOD on a non-existent (+1) generation IS valid—z/OS treats it as NEW and allocates the generation (and IEF653I is merely informational symbolic substitution, not an error!). Still, prefer explicit DISP=(NEW,CATLG,DELETE) for readable production JCL, and reserve OLD strictly for existing generations like (0) or (-1)."
         }
       ]
     },
@@ -415,7 +415,7 @@
         "KSDS keys: KEYS(length offset) where offset is 0-based (e.g., first 10 bytes = KEYS(10 0)).",
         "RECORDSIZE(avg max): equal values for fixed-length records; different values for variable.",
         "CISZ (Control Interval size) is the unit of I/O; FREESPACE(ci ca) leaves room to cut CI/CA splits.",
-        "SHAREOPTIONS(2 3) lets multiple readers + 1 updater within a region (cross-region requires app serialization or RLS)."
+        "SHAREOPTIONS(2 3) lets multiple readers + 1 updater within a single z/OS system (cross-system option 3 means no VSAM serialization—requires app locking or RLS)."
       ],
       "syntax": [
         {
@@ -441,7 +441,7 @@
       "bullets": [
         "REPRO copies flat ↔ VSAM or VSAM ↔ VSAM (supports SKIP(n) and COUNT(n) for test sampling).",
         "LISTCAT ENT(dsn) ALL shows HI-A-RBA vs HI-U-RBA, record counts, and CI/CA split totals.",
-        "VERIFY resets an improperly closed cluster's end-of-file pointer (prevents FS 97 surprises).",
+        "VERIFY resets an improperly closed non-empty cluster's HI-U-RBA (note: fails on a brand-new empty KSDS with no loaded records!).",
         "AIX (Alternate Index) + BLDINDEX + DEFINE PATH lets COBOL/CICS read a KSDS by a secondary key (e.g., SSN or Email).",
         "ALTER ... FREESPACE/ADDVOLUMES tunes live clusters without full redefine."
       ],
@@ -467,7 +467,7 @@
       "title": "Core Utilities: IEFBR14, IEBGENER & IEBCOPY",
       "summary": "Four standard IBM utilities handle cleanup, flat copies, PDS/PDSE member management, and prints.",
       "bullets": [
-        "IEFBR14 runs zero instructions—used purely to allocate/delete datasets via DISP statements.",
+        "IEFBR14 runs just two instructions (SR 15,15 and BR 14)—used purely to allocate/delete datasets via DISP statements.",
         "IEBGENER copies sequential files (SYSIN DD DUMMY for plain copy; control cards reformat fields).",
         "IEBCOPY copies, merges, selects/excludes members between PDS/PDSE libraries (or compresses PDS in place).",
         "IDCAMS PRINT INDATASET(x) CHAR COUNT(20) inspects any flat or VSAM sample quickly in batch."
@@ -478,7 +478,7 @@
           "code": "//DELTMP   EXEC PGM=IEFBR14\n//OLD      DD DSN=PROD.WORK.TMP,DISP=(MOD,DELETE,DELETE),\n//            SPACE=(TRK,(1,0)),UNIT=SYSDA\n//CPYMOD   EXEC PGM=IEBCOPY\n//SYSPRINT DD SYSOUT=*\n//INLIB    DD DSN=DEV.APP.PROCLIB,DISP=SHR\n//OUTLIB   DD DSN=QA.APP.PROCLIB,DISP=SHR\n//SYSIN    DD *\n  COPY INDD=INLIB,OUTDD=OUTLIB\n  SELECT MEMBER=(PAYPROC,BILLPROC)\n/*"
         }
       ],
-      "tip": "Always double-check IEBCOPY target DSN—COPY ((IN,R)) replaces existing members silently without backup.",
+      "tip": "Always double-check IEBCOPY target DSN—SELECT MEMBER=((MEM1,,R)) (or COPY INDD=((IN,R)),OUTDD=OUT) replaces existing members silently without backup.",
       "howItWorks": "IEFBR14 literally executes two instructions (SR 15,15 to set RC=0, then BR 14 to return)—z/OS itself performs all the DD allocations and deletions during initiator setup/takedown! Remember: coding SYSOUT=* or omitting DISP on a new file defeats cleanup; always use DISP=(MOD,DELETE,DELETE) for idempotent deletes. IEBGENER handles simple sequential copies (fast, zero syntax needed with SYSIN DD DUMMY); IEBCOPY manages PDS/PDSE libraries (copies/merges/selects members or compresses PDS).",
       "interviewQA": [
         {
@@ -610,7 +610,7 @@
       "title": "TSO, REXX & UNIX in Batch (IKJEFT01/1A/1B, IRXJCL, BPXBATCH)",
       "summary": "Bridge classic JCL with TSO/Db2 commands, REXX scripts, and z/OS UNIX (USS) scripts cleanly.",
       "bullets": [
-        "IKJEFT01 continues after errors and masks non-zero command RCs; IKJEFT1A halts on abends; IKJEFT1B halts AND propagates the command RC to the JCL step!",
+        "IKJEFT01 continues on error and returns the LAST command RC (masking earlier failures); IKJEFT1A stops on abends and non-zero program/REXX/CLIST RCs; IKJEFT1B stops on any non-zero command RC AND propagates it to the JCL step (standard for PROD).",
         "Use IKJEFT1B in production whenever running REXX or Db2 DSN RUN/BIND so failures stop downstream steps immediately.",
         "IRXJCL runs pure REXX directly with lower overhead (no TSO environment, reads from SYSEXEC, passes parm verbatim).",
         "BPXBATCH executes UNIX System Services shell commands or scripts under /u/... or /tmp/...; PATHOPTS/PATHMODE allocates USS files on DD."
@@ -667,8 +667,8 @@
       "bullets": [
         "SB37: out of primary/secondary space across allocated volumes (bump SPACE or add VOL=(,,,n) / DSNTYPE=LARGE).",
         "SD37: primary exhausted and zero secondary space was coded (add secondary CYL/TRK).",
-        "SE37: PDS directory blocks full or max 16 extents hit (compress/expand PDS or convert to PDSE).",
-        "S013-18: PDS member missing; S013-20: FB BLKSIZE not a multiple of LRECL; S013-34: missing/conflicting DCB.",
+        "SE37: max 16 extents on volume (123 applies to VSAM/extended-format/PDSE per volume). PDS directory full is SB14-0C (IEC217I, STOW RC=12).",
+        "S013-18: PDS member missing; S013-20: FB BLKSIZE not a multiple of LRECL; S013-34: BLKSIZE/LRECL conflict or missing DCB on output OPEN.",
         "S213-04: cataloged dataset physically missing from disk volume."
       ],
       "syntax": [
@@ -686,7 +686,7 @@
         },
         {
           "code": "SE37",
-          "name": "Directory Full / Max Extents",
+          "name": "Max Extents Exceeded",
           "detail": "Convert PDS to PDSE (DSNTYPE=LIBRARY) to prevent repeats.",
           "severity": "error"
         },
@@ -697,12 +697,12 @@
           "severity": "error"
         }
       ],
-      "tip": "Remember B-D-E: Big (SB37), Zero-secondary/Done (SD37), Directory/Extents (SE37).",
-      "howItWorks": "Space ABENDs all begin with x37 (called \"x37 family\"): think B-D-E! SB37 = out of space across all allocated volumes (even though secondary space was defined—either hit 16 extents on disk or volume ran full). SD37 = primary ran out and NO secondary space was coded (0 secondary). SE37 = PDS directory ran out of blocks OR max 16 extents reached on a single volume. For S013 (OPEN failure), memorize the two big hex return codes: S013-18 = PDS member not found; S013-20 = RECFM=FB BLKSIZE is not an exact multiple of LRECL.",
+      "tip": "Remember B-D-E: Big (SB37), Zero-secondary/Done (SD37), Extents (SE37); PDS Directory Full (SB14-0C).",
+      "howItWorks": "Space ABENDs all begin with x37 (called \"x37 family\"): think B-D-E! SB37 = out of space across all allocated volumes (even though secondary space was defined—either hit 16 extents on disk or volume ran full). SD37 = primary ran out and NO secondary space was coded (0 secondary). SE37 = max 16 extents reached on a single volume (or no space for extent; 123 applies to VSAM/extended-format/PDSE). Full PDS directory blocks raise SB14-0C (STOW RC=12). For S013 (OPEN failure), memorize the two big hex return codes: S013-18 = PDS member not found; S013-20 = RECFM=FB BLKSIZE is not an exact multiple of LRECL.",
       "interviewQA": [
         {
           "q": "Distinguish SB37, SD37, and SE37 in 20 seconds.",
-          "a": "All three are out-of-space abends during output writing. SD37 means zero secondary space was specified when primary filled. SB37 means secondary space was coded, yet the job still ran out of volume space or max volumes (fix: bigger CYL + VOL=(,,,5) or DSNTYPE=LARGE). SE37 means a PDS ran out of directory blocks or hit its 16-extent limit (fix: compress/expand or move to PDSE)."
+          "a": "All three are out-of-space abends during output writing. SD37 means zero secondary space was specified when primary filled. SB37 means secondary space was coded, yet the job still ran out of volume space or max volumes (fix: bigger CYL + VOL=(,,,5) or DSNTYPE=LARGE). SE37 means a dataset hit its 16-extent limit on a volume with no space for another extent (123 applies to VSAM/extended-format/PDSE). A full PDS directory is actually SB14-0C (fix: reallocate with more directory blocks or move to PDSE)."
         },
         {
           "q": "Distinguish S013-18 and S013-20.",
@@ -782,7 +782,7 @@
           "code": "//GENREFT  EXEC PGM=IEBGENER\n//SYSPRINT DD SYSOUT=*\n//SYSUT1   DD DSN=PROD.CUST.RAW,DISP=SHR\n//SYSUT2   DD DSN=PROD.CUST.TAGGED,DISP=(NEW,CATLG,DELETE),\n//            SPACE=(CYL,(10,5),RLSE),\n//            DCB=(RECFM=FB,LRECL=90,BLKSIZE=0)\n//SYSIN    DD *\n  GENERATE MAXFLDS=3,MAXLITS=4\n  RECORD FIELD=(10,1,,1),\n         FIELD=(4,'USD ',,11),\n         FIELD=(76,11,,15)\n/*"
         },
         {
-          "label": "IEBCOMPR: Regression Compare (RC=0 Match, RC=8 Diff)",
+          "label": "IEBCOMPR: Regression Compare (RC=0 Match, RC=8 Diff, RC=12 10 Consec Seq)",
           "code": "//CMPSTEP  EXEC PGM=IEBCOMPR\n//SYSPRINT DD SYSOUT=*\n//SYSUT1   DD DSN=PROD.BILL.BASE,DISP=SHR\n//SYSUT2   DD DSN=QA.BILL.NEW,DISP=SHR\n//SYSIN    DD *\n  COMPARE TYPORG=PS\n/*"
         },
         {
@@ -794,7 +794,7 @@
         {
           "code": "RC=8",
           "name": "IEBCOMPR Stops After 10 Mismatches",
-          "detail": "IEBCOMPR prints up to 10 consecutive unequal records and stops with RC=8—for full diffs across large files, prefer ISPF SuperC (ISRSUPC).",
+          "detail": "For sequential (TYPORG=PS) datasets, IEBCOMPR stops after 10 consecutive unequal comparisons with RC=12 (PDS continues to next member with RC=8)—for full diffs across large files, prefer ISPF SuperC (ISRSUPC).",
           "severity": "warning"
         },
         {
@@ -807,11 +807,11 @@
       "interviewQA": [
         {
           "q": "When would you choose IEBCOMPR versus SuperC (ISRSUPC) for comparing two datasets?",
-          "a": "IEBCOMPR is tiny, fast, and strict: it checks exact byte-for-byte equality for regression jobs that just need RC=0 versus RC=8. However, it terminates after 10 consecutive mismatches and does not show shifted lines. For real debugging, line-insert diffs, or ignoring specific columns like timestamps, I use batch SuperC (PGM=ISRSUPC) with CMPCOLM."
+          "a": "IEBCOMPR is tiny, fast, and strict: it checks exact byte-for-byte equality for regression jobs needing quick equality checks. However, on sequential files it terminates after 10 consecutive mismatches with RC=12 (PDS continues next member with RC=8) and does not show shifted lines. For real debugging, line-insert diffs, or ignoring specific columns like timestamps, I use batch SuperC (PGM=ISRSUPC) with CMPCOLM."
         },
         {
           "q": "Why does IEBGENER fail when you start GENERATE in column 1?",
-          "a": "Classic IBM utility SYSIN cards reserve column 1 for a label (or blank). Putting GENERATE or RECORD in column 1 makes the utility parse the verb as a label name and report a syntax error. Always indent utility control cards to column 2 or later."
+          "a": "Classic IEB*/IEH* utility SYSIN cards reserve column 1 for a label (or blank)—unlike IDCAMS or ADRDSSU which allow col 1. Putting GENERATE or RECORD in column 1 makes the utility parse the verb as a label name and report a syntax error. Always indent utility control cards to column 2 or later."
         }
       ],
       "tip": "Prefer DFSORT OPTION COPY over IEBGENER for very large files—DFSORT exploits zHPF and superior buffering. Keep IEBGENER for simple copies, empty-file priming, and INTRDR job submissions."
@@ -822,7 +822,7 @@
       "subtopic": "4 · Sort & Utils",
       "title": "IEBCOPY & PDS/PDSE Maintenance",
       "summary": "Copy, merge, rename, select/exclude, compress, unload to tape, and reload PDS/PDSE libraries safely.",
-      "howItWorks": "IEBCOPY is the workhorse library utility for partitioned datasets (PDS and PDSE). Unlike flat files, a PDS stores a fixed directory plus sequential member bodies; when members are updated or deleted, dead space (\"gas\") accumulates until you run an in-place compress (COPY INDD=LIB,OUTDD=LIB)—hitting SE37 or D37 if you skip it. PDSE (DSNTYPE=LIBRARY) manages pages dynamically and never needs compressing! IEBCOPY also supports unloading a PDS into a sequential backup dataset (OUTDD points to PS) and reloading it back (INDD points to PS), copying multiple libraries in one pass, renaming members on the fly via SELECT MEMBER=((OLD,NEW,R)), and preserving PDSE program-object aliases with COPYGRP/COPYGROUP.",
+      "howItWorks": "IEBCOPY is the workhorse library utility for partitioned datasets (PDS and PDSE). Unlike flat files, a PDS stores a fixed directory plus sequential member bodies; when members are updated or deleted, dead space (\"gas\") accumulates until you run an in-place compress (COPY INDD=LIB,OUTDD=LIB)—hitting SE37 (extents) or SD37/SB37 if you skip it (full directory is SB14-0C). PDSE (DSNTYPE=LIBRARY) manages pages dynamically and never needs compressing! IEBCOPY also supports unloading a PDS into a sequential backup dataset (OUTDD points to PS) and reloading it back (INDD points to PS), copying multiple libraries in one pass, renaming members on the fly via SELECT MEMBER=((OLD,NEW,R)), and preserving PDSE program-object aliases with COPYGRP/COPYGROUP.",
       "bullets": [
         "Straight copy/merge: COPY INDD=IN1,OUTDD=OUT (use ((IN1,R)) to replace existing members with the same name).",
         "Selective copy + rename: SELECT MEMBER=((OLDMEM,NEWMEM,R),KEEP1) or EXCLUDE MEMBER=(TEMP1,BAK1) — never mix SELECT and EXCLUDE in the same COPY!",
@@ -848,7 +848,7 @@
           "severity": "error"
         },
         {
-          "code": "SE37-04",
+          "code": "SB14-0C",
           "name": "PDS Directory Blocks Full",
           "detail": "Compressing reclaims member body space only; it does NOT add directory blocks. Reallocate larger or migrate to PDSE (DSNTYPE=LIBRARY).",
           "severity": "warning"
@@ -898,9 +898,9 @@
           "severity": "warning"
         },
         {
-          "code": "ADR405E",
+          "code": "SPHERE",
           "name": "Missing SPHERE on VSAM Copy/Dump",
-          "detail": "Always specify SPHERE on ADRDSSU COPY/DUMP/RESTORE for VSAM KSDS with alternate indexes (AIX/PATH) so base and indexes stay paired.",
+          "detail": "Always specify SPHERE on ADRDSSU COPY/DUMP/RESTORE for VSAM KSDS with alternate indexes (AIX/PATH) so base and indexes stay paired. (Note: ADR405E is actually a dynamic allocation SVC 99 failure.)",
           "severity": "error"
         }
       ],
@@ -914,7 +914,7 @@
           "a": "TOL(ENQF) tells DFSMSdss to proceed even if another job holds an exclusive enqueue on the dataset. It avoids wait/failure during tight windows, but for actively updated files it can produce a fuzzy, inconsistent backup. Use it only when updates are quiesced or the file is read-only."
         }
       ],
-      "tip": "Always add SPHERE on ADRDSSU VSAM jobs and run COPY/RESTORE with CHECK or TYPRUN=NORUN first to preview every dataset touched."
+      "tip": "Always add SPHERE on ADRDSSU VSAM jobs and run COPY/RESTORE with TYPRUN=NORUN first (note: COPY without OUTDDNAME is SMS-only; CHECK is not a native ADRDSSU keyword) to preview every dataset touched."
     },
     {
       "id": "jcl-n22",
@@ -949,8 +949,8 @@
         },
         {
           "code": "IDC3009I",
-          "name": "MAXCC=16 Cannot Be Reset",
-          "detail": "If IDCAMS encounters a severe catalog or syntax error (RC=16), SET MAXCC=0 is ignored and remaining commands abort.",
+          "name": "Catalog / VSAM Return Code (Often RC=12)",
+          "detail": "IDC3009I reports catalog errors with varying return/reason codes (not exclusively RC=16). Severe terminating errors (MAXCC=16) ignore SET MAXCC=0.",
           "severity": "error"
         }
       ],
@@ -972,7 +972,7 @@
       "subtopic": "4 · Sort & Utils",
       "title": "DFSORT / SYNCSORT Advanced Control Cards",
       "summary": "Replace brittle COBOL extract/report programs with fast PARSE, MERGE, SUM, BUILD vs OVERLAY, IFTHEN, and formatted headers/trailers.",
-      "howItWorks": "DFSORT (and SyncSort/MFX) runs at wire speed using parallel I/O and memory work buffers—often 5x to 10x faster than custom COBOL loops. MERGE combines up to 16 pre-sorted inputs (SORTIN01..16) without re-sorting them. SUM FIELDS=NONE deduplicates on the SORT key (always pair with OPTION EQUALS to deterministically keep the first record!). BUILD constructs a brand-new output layout from scratch, whereas OVERLAY patches specific columns in place while leaving the rest of the record untouched. PARSE handles variable-length CSV/delimited strings cleanly into fixed slots. Finally, OUTFIL HEADER1/TRAILER1 emits grand totals, record counts, and formatted dates directly in a single pass.",
+      "howItWorks": "DFSORT (and SyncSort/MFX) runs at wire speed using parallel I/O and memory work buffers—often 5x to 10x faster than custom COBOL loops. MERGE combines up to 100 pre-sorted inputs (SORTIN00..99) without re-sorting them. SUM FIELDS=NONE deduplicates on the SORT key (always pair with OPTION EQUALS to deterministically keep the first record!). BUILD constructs a brand-new output layout from scratch, whereas OVERLAY patches specific columns in place while leaving the rest of the record untouched. PARSE handles variable-length CSV/delimited strings cleanly into fixed slots. Finally, OUTFIL HEADER1/TRAILER1 emits grand totals, record counts, and formatted dates directly in a single pass.",
       "bullets": [
         "MERGE FIELDS=... expects SORTIN01, SORTIN02, ... ALREADY sorted in that exact key order—if unsorted, DFSORT fails with ICE068A.",
         "SUM FIELDS=NONE removes duplicate keys; add OPTION EQUALS to guarantee keeping the first occurrence (otherwise arbitrary!).",
@@ -983,7 +983,7 @@
       "syntax": [
         {
           "label": "CSV Parse + Filter + Overlay + Trailer Count/Total",
-          "code": "//ADVSRT   EXEC PGM=SORT\n//SYSOUT   DD SYSOUT=*\n//SORTIN   DD DSN=PROD.TXN.CSV,DISP=SHR\n//SORTOUT  DD DSN=PROD.TXN.REPORT,DISP=(NEW,CATLG,DELETE),\n//            SPACE=(CYL,(20,10),RLSE),\n//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=0)\n//SYSIN    DD *\n  OPTION EQUALS\n  INREC PARSE=(%01=(ENDBEFR=C',',FIXLEN=10),\n               %02=(ENDBEFR=C',',FIXLEN=10),\n               %03=(ENDBEFR=C',',FIXLEN=12)),\n        BUILD=(1:%01,12:%02,23:%03,36:C'NEW')\n  INCLUDE COND=(23,12,FS,GT,0)\n  SORT FIELDS=(1,10,CH,A)\n  SUM FIELDS=NONE\n  OUTREC IFTHEN=(WHEN=(23,12,FS,GT,10000),\n                 OVERLAY=(36:C'HIGH'))\n  OUTFIL REMOVECC,\n    HEADER1=('ACCT       DATE       AMOUNT       TIER',/),\n    TRAILER1=(/,'ROWS=',COUNT=(M10,LENGTH=8))\n/*"
+          "code": "//ADVSRT   EXEC PGM=SORT\n//SYSOUT   DD SYSOUT=*\n//SORTIN   DD DSN=PROD.TXN.CSV,DISP=SHR\n//SORTOUT  DD DSN=PROD.TXN.REPORT,DISP=(NEW,CATLG,DELETE),\n//            SPACE=(CYL,(20,10),RLSE),\n//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=0)\n//SYSIN    DD *\n  OPTION EQUALS\n  INREC PARSE=(%01=(ENDBEFR=C',',FIXLEN=10),\n               %02=(ENDBEFR=C',',FIXLEN=10),\n               %03=(ENDBEFR=C',',FIXLEN=12)),\n        BUILD=(1:%01,12:%02,23:%03,36:C'NEW')\n  SORT FIELDS=(1,10,CH,A)\n  SUM FIELDS=NONE\n  OUTFIL INCLUDE=(23,12,FS,GT,0)\n  OUTREC IFTHEN=(WHEN=(23,12,FS,GT,10000),\n                 OVERLAY=(36:C'HIGH'))\n  OUTFIL REMOVECC,\n    HEADER1=('ACCT       DATE       AMOUNT       TIER',/),\n    TRAILER1=(/,'ROWS=',COUNT=(M10,LENGTH=8))\n/*"
         },
         {
           "label": "MERGE Two Pre-Sorted Inputs + Numeric SUM",
@@ -994,7 +994,7 @@
         {
           "code": "ICE152I",
           "name": "SUM Overflow on Packed Fields",
-          "detail": "Summing packed decimals into an undersized target overflows silently (truncation) or drops records—widen the PD field in INREC first.",
+          "detail": "When summing packed decimals overflows, DFSORT issues ICE152I, skips summing that overflowing pair, and leaves both records unchanged—it does not truncate or drop them. Summing packed decimals into an undersized target overflows silently (truncation) or drops records—widen the PD field in INREC first.",
           "severity": "error"
         },
         {
@@ -1022,22 +1022,22 @@
       "subtopic": "4 · Sort & Utils",
       "title": "Batch Debugging with Xpediter/TSO (XPED & DDIO)",
       "summary": "Step through crashing batch COBOL jobs interactively line by line, watch variables mutate, and trap S0C7/S0C4 before wasting reruns.",
-      "howItWorks": "BMC AMI DevX Code Debug (formerly Compuware Xpediter/TSO) turns blind batch dump-chasing into live source-level debugging. At compile time, the language processor writes a source-listing member into a DDIO / Shared Listing Support (SLS) dataset whose timestamp matches the load module. To debug a failing JCL job, Xpediter converts the job (via JCL Conversion in XPED/TSO panels or inline XPED batch parms) so the failing step pauses inside your TSO session on line 1. From there you can set BEFORE/AFTER breakpoints, WATCH a variable until its bytes change, KEEP fields pinned at the top, PEEK raw hex, test a fix live with MOVE without recompiling, and even catch S0C7 right on the offending instruction before abending!",
+      "howItWorks": "BMC AMI DevX Code Debug (formerly Compuware Xpediter/TSO) turns blind batch dump-chasing into live source-level debugging. At compile time, the language processor writes a source-listing member into a DDIO / Shared Listing Support (SLS) dataset whose timestamp matches the load module. To debug a failing JCL job, Xpediter converts the job (via JCL Conversion in XPED/TSO panels or inline XPED batch parms) so the failing step pauses inside your TSO session on line 1. From there you can set BEFORE/AFTER breakpoints, use WHEN var CHANGES to break when bytes change, KEEP fields pinned at the top, PEEKH raw hex, test a fix live with MOVE without recompiling, and even catch S0C7 right on the offending instruction before abending!",
       "bullets": [
-        "Prerequisite: compile with the Xpediter language processor (or COBOL TEST(NOHOOK,SEPARATE) / DDIO) so source listing matches the load module.",
+        "Prerequisite: compile with the Xpediter language processor (or COBOL TEST(SEPARATE,SOURCE) / DDIO) so source listing matches the load module.",
         "Panel flow: open Xpediter/TSO -> Debugging Facilities -> Batch (option 2.8 JCL setup / 2.2 Batch Connect) -> point to failing JCL member.",
-        "Key commands: BEFORE n (stop before line), AFTER para, WATCH var (break on value change), WHEN cond (conditional stop), KEEP var (pin).",
-        "Live inspection: PEEK var (formatted or HEX), MOVE \"val\" TO var (test recovery path live), GO (run to breakpoint), GO 1 (single-step).",
+        "Key commands: BEFORE n (stop before line), AFTER para, WHEN var CHANGES (break on value change), WHEN cond (conditional stop), KEEP var (pin).",
+        "Live inspection: PEEK var (formatted) or PEEKH var / line cmd PH (hex), MOVE \"val\" TO var (test recovery path live), GO (run to breakpoint), GO 1 (single-step).",
         "Batch-only unattended mode: run with Xpediter script commands in DD (XPIN / DDIO) to trace values in SYSOUT without holding a TSO terminal."
       ],
       "syntax": [
         {
           "label": "Xpediter/TSO Interactive Debug Session Script",
-          "code": "* Inside Xpediter/TSO after pausing at PROCEDURE DIVISION:\nBEFORE 3000-CALC-TOTAL\nKEEP WS-CUST-ID\nKEEP WS-RAW-AMT\nWATCH WS-BAD-FLAG\nWHEN WS-AMT-NUM NOT NUMERIC\n* Hit PF12 (GO) -> stops right on the bad record!\nPEEK WS-RAW-AMT HEX\n* Shows 4040404040 = EBCDIC spaces causing S0C7!\nGO 1"
+          "code": "* Inside Xpediter/TSO after pausing at PROCEDURE DIVISION:\nBEFORE 3000-CALC-TOTAL\nKEEP WS-CUST-ID\nKEEP WS-RAW-AMT\nWHEN WS-BAD-FLAG CHANGES\nWHEN WS-AMT-NUM NOT NUMERIC\n* Hit PF12 (GO) -> stops right on the bad record!\nPEEKH WS-RAW-AMT\n* Shows 4040404040 = EBCDIC spaces causing S0C7!\nGO 1"
         },
         {
           "label": "Sample DD Allocations Added by Xpediter Batch Setup",
-          "code": "//STEPLIB  DD DSN=PROD.XPED.LOAD,DISP=SHR\n//         DD DSN=QA.APP.LOADLIB,DISP=SHR\n//XPOUT    DD SYSOUT=*\n//XDDIO    DD DSN=QA.APP.DDIO,DISP=SHR\n//XPIN     DD *\n  TEST (ALL,BYPASS);\n  BEFORE 3000-CALC-TOTAL;\n  KEEP WS-RAW-AMT;\n  GO;\n/*"
+          "code": "//STEPLIB  DD DSN=PROD.XPED.LOAD,DISP=SHR\n//         DD DSN=QA.APP.LOADLIB,DISP=SHR\n//XPOUT    DD SYSOUT=*\n//XDDIO    DD DSN=QA.APP.DDIO,DISP=SHR\n//XPIN     DD *\n  XPED BATCH / TEST PAYCALC\n  BEFORE 3000-CALC-TOTAL;\n  KEEP WS-RAW-AMT;\n  GO;\n/*"
         }
       ],
       "pitfalls": [
@@ -1061,7 +1061,7 @@
         },
         {
           "q": "How do you find which record out of 500,000 triggers an S0C7 using Xpediter/TSO?",
-          "a": "Instead of stepping manually, I set a conditional breakpoint such as WHEN WS-IN-AMT NOT NUMERIC (or let Xpediter intercept the S0C7 directly on the failing verb). Then I KEEP WS-CUST-KEY and PEEK WS-IN-AMT HEX to see the exact offending customer key and raw EBCDIC bytes (like X\"40\" spaces) immediately."
+          "a": "Instead of stepping manually, I set a conditional breakpoint such as WHEN WS-IN-AMT NOT NUMERIC (or let Xpediter intercept the S0C7 directly on the failing verb). Then I KEEP WS-CUST-KEY and PEEKH WS-IN-AMT to see the exact offending customer key and raw EBCDIC bytes (like X\"40\" spaces) immediately."
         }
       ],
       "tip": "Pair Xpediter with Endevor/ChangeMan DDIO processors so every TEST/QA compile automatically keeps source listings synced for instant debugging."
@@ -1138,10 +1138,10 @@
       "bullets": [
         "SSRANGE checks table subscripts and reference-mod bounds at runtime (DEV/QA safety net against S0C4).",
         "NUMCHECK(ZON,PAC,BIN) validates numeric sending items dynamically; supersedes deprecated ZONECHECK.",
-        "INITCHECK warns at compile time if a field is read before ever being initialized (zero runtime cost!).",
-        "PARMCHECK appends a hidden X'AA' guard buffer after WORKING-STORAGE to catch caller/callee length mismatches.",
+        "INITCHECK warns at compile time if a field is read before initialization (zero runtime cost; stronger analysis at OPT(1/2) than OPT(0)).",
+        "PARMCHECK appends a hidden X'AA' guard buffer after WORKING-STORAGE and checks it before/after each CALL to catch caller/callee length mismatches.",
         "Production flags: OPT(2), ARCH(n), RENT (required for CICS), NOSSRANGE, NONUMCHECK, NOPARMCHECK, LIST/OFFSET.",
-        "Add TEST(NOHOOK,SEPARATE) (or Xpediter DDIO language processor) in DEV/QA so symbolic debuggers like Xpediter & Debug Tool match line numbers without runtime overhead."
+        "Add TEST(SEPARATE,SOURCE) (or Xpediter DDIO language processor) in DEV/QA so symbolic debuggers like Xpediter & Debug Tool match line numbers without runtime overhead."
       ],
       "syntax": [
         {
@@ -1173,7 +1173,7 @@
         "PIC symbols: X (any byte), 9 (digit), A (letter/space), S (sign), V (implied decimal = 0 bytes!).",
         "COMP-3 (packed decimal): INT((digits + 2) / 2) bytes. Example: PIC S9(5)V99 COMP-3 → 7 digits → 4 bytes.",
         "COMP / BINARY: 1-4 digits = 2 bytes · 5-9 digits = 4 bytes · 10-18 digits = 8 bytes.",
-        "COMP-1 = 4-byte float · COMP-2 = 8-byte double (never use floats for currency!)."
+        "COMP-1 = 4-byte IBM HFP float · COMP-2 = 8-byte IBM HFP double (range for COMP depends on TRUNC(BIN)/COMP-5) (never use floats for currency!)."
       ],
       "syntax": [
         {
@@ -1190,7 +1190,7 @@
         },
         {
           "q": "Why is COMP-3 preferred over COMP-1/COMP-2 for financial amounts?",
-          "a": "COMP-1 and COMP-2 are IEEE/hex floating-point formats that cannot represent base-10 decimals like 0.10 or 0.01 exactly—accumulating rounding errors across millions of ledger rows. COMP-3 stores exact base-10 BCD digits with hardware z/OS decimal instructions."
+          "a": "COMP-1 and COMP-2 on IBM z/OS are IBM HFP (hexadecimal floating-point, not IEEE 754 binary FP) formats that cannot represent base-10 decimals like 0.10 or 0.01 exactly—accumulating rounding errors across millions of ledger rows. COMP-3 stores exact base-10 BCD digits with hardware z/OS decimal instructions."
         }
       ]
     },
@@ -1222,7 +1222,7 @@
         },
         {
           "q": "Compare TRUNC(STD), TRUNC(OPT), and TRUNC(BIN) / COMP-5.",
-          "a": "TRUNC(STD) forces binary fields to respect decimal PIC limits by truncating extra digits (slower). TRUNC(BIN) (or declaring USAGE COMP-5 per field) exposes the full native halfword/fullword capacity (e.g., 32,767 for 2 bytes)—essential for Db2/MQ/C/binary API lengths. TRUNC(OPT) tells the optimizer \"trust me, data always fits PIC\"—it skips truncation for speed, producing unpredictable results if violated."
+          "a": "TRUNC(STD) forces binary fields to respect decimal PIC limits by truncating extra digits (slower). TRUNC(BIN) (or declaring USAGE COMP-5 per field) exposes the full native halfword/fullword capacity (e.g., 32,767 for 2 bytes)—essential for Db2/C/CICS/binary API lengths. TRUNC(OPT) tells the optimizer \"trust me, data always fits PIC\"—it skips truncation for speed, producing unpredictable results if violated."
         }
       ]
     },
@@ -1253,7 +1253,7 @@
           "severity": "warning"
         }
       ],
-      "tip": "Never put VALUE inside a REDEFINES clause—compile error IGYDS1146-S.",
+      "tip": "Never put VALUE inside a REDEFINES clause—severe compiler error (e.g., IGYDS-series diagnostic).",
       "howItWorks": "REDEFINES lets two different field definitions share the exact same starting RAM address—ideal for multi-type batch files where byte 1 holds 'H' (header), 'D' (detail), or 'T' (trailer), and bytes 2–80 hold completely different layouts per type! It consumes zero extra memory. By contrast, INITIALIZE knows nothing about your active REDEFINES branch—it initializes ONLY the primary (non-REDEFINES) definition, which is a subtle trap if you assumed the redefined layout got zeroed!",
       "interviewQA": [
         {
@@ -1425,7 +1425,7 @@
       "syntax": [
         {
           "label": "Dynamic CALL + CSV UNSTRING",
-          "code": "           UNSTRING WS-LINE DELIMITED BY ','\n               INTO WS-ID WS-NAME WS-AMT\n               COUNT IN WS-LEN\n           END-UNSTRING\n           CALL WS-VALIDATOR\n                USING BY CONTENT WS-ID\n                      BY REFERENCE WS-RESULT."
+          "code": "           UNSTRING WS-LINE DELIMITED BY ','\n               INTO WS-ID WS-NAME WS-AMT\n               COUNT IN WS-LEN (note: COUNT IN is per-target, right after each INTO field)\n           END-UNSTRING\n           CALL WS-VALIDATOR\n                USING BY CONTENT WS-ID\n                      BY REFERENCE WS-RESULT."
         }
       ],
       "tip": "Initialize WS-PTR to 1 before STRING/UNSTRING WITH POINTER WS-PTR.",
@@ -1450,7 +1450,7 @@
       "bullets": [
         "OPEN modes: INPUT (read), OUTPUT (new/overwrite), I-O (existing read/REWRITE/DELETE), EXTEND (append).",
         "Always read into WORKING-STORAGE (READ f INTO ws) and check FS immediately.",
-        "Sequential write uses WRITE rec; in-place VSAM update uses REWRITE rec (after successful READ in I-O mode).",
+        "Sequential write uses WRITE rec; in-place VSAM update uses REWRITE rec in I-O mode (prior READ required for ACCESS IS SEQUENTIAL; optional for RANDOM/DYNAMIC).",
         "Close every opened file before GOBACK—leaving files unclosed in batch risks FS 97 or truncated buffers."
       ],
       "syntax": [
@@ -1570,7 +1570,7 @@
           "severity": "warning"
         }
       ],
-      "tip": "FS 97 means a previous job ended without closing VSAM and z/OS auto-verified it—treat it as OK and log a warning.",
+      "tip": "FS 97 means a previous job ended without closing VSAM and z/OS auto-verified it—treat it as OK and log a warning. (FS 96 = missing DD on VSAM or QSAM with CBLQDA(OFF); FS 43 = sequential REWRITE/DELETE without prior READ.)",
       "howItWorks": "File Status is a 2-digit character pair: digit 1 is the class (0=success, 1=EOF, 2=invalid key, 3=permanent I/O/open error, 4=logic error, 9=vendor/VSAM specific). Memorizing the class immediately narrows any error in half! On CICS, failing commands WITHOUT RESP(...) abort your transaction with a 4-char AEI* code—memorizing AEIL (12=FILENOTFOUND), AEIM (13=NOTFND), AEIN (14=DUPREC), AEIP (16=INVREQ), AEIT (20=ENDFILE) makes reading CICS logs effortless.",
       "interviewQA": [
         {
@@ -1589,7 +1589,7 @@
         "S0C7: invalid packed/numeric bytes (spaces X\"40\", LOW-VALUES, bad sign nibble) during arithmetic or compare.",
         "S0C4: memory violation (subscript out of bounds, missing LINKAGE parm, or stale copybook length). S0CB: divide by zero.",
         "3-step dump triage: read Offset in CEEDUMP -> match in compiler LIST/OFFSET -> inspect raw record/parms in hex.",
-        "Xpediter/TSO (often typed Expeditor): set BEFORE/AFTER/WATCH/WHEN breakpoints, KEEP fields, PEEK HEX, and test fixes live with MOVE (requires matching DDIO!)."
+        "Xpediter/TSO (often typed Expeditor): set BEFORE/AFTER/WHEN var CHANGES breakpoints, KEEP fields, PEEKH (hex), and test fixes live with MOVE (requires matching DDIO!)."
       ],
       "syntax": [
         {
@@ -1598,7 +1598,7 @@
         },
         {
           "label": "Xpediter/TSO Commands for Instant S0C7 Isolation",
-          "code": "BEFORE 4200-ADD-BAL      * pause before suspect paragraph\nKEEP WS-ACCT-NO          * pin key field at top of screen\nWHEN WS-AMT NOT NUMERIC  * trap bad record automatically\nGO                       * run until breakpoint or S0C7\nPEEK WS-AMT HEX          * reveals X'404040' EBCDIC spaces!"
+          "code": "BEFORE 4200-ADD-BAL      * pause before suspect paragraph\nKEEP WS-ACCT-NO          * pin key field at top of screen\nWHEN WS-AMT NOT NUMERIC  * trap bad record automatically\nGO                       * run until breakpoint or S0C7\nPEEKH WS-AMT          * reveals X'404040' EBCDIC spaces!"
         }
       ],
       "pitfalls": [
@@ -1628,7 +1628,7 @@
         },
         {
           "q": "When do you use CEEDUMP + LIST/OFFSET versus Xpediter/TSO?",
-          "a": "In a live production 2 AM outage, I always triage with CEEDUMP plus the compiler LIST/OFFSET table first because it requires zero interactive rerun and never touches live data. Once reproduced in DEV or QA (with a synced DDIO listing), I step through with Xpediter/TSO using WATCH and WHEN conditional breakpoints to catch the exact bad record and validate the fix before recompiling."
+          "a": "In a live production 2 AM outage, I always triage with CEEDUMP plus the compiler LIST/OFFSET table first because it requires zero interactive rerun and never touches live data. Once reproduced in DEV or QA (with a synced DDIO listing), I step through with Xpediter/TSO using WHEN var CHANGES and WHEN conditional breakpoints to catch the exact bad record and validate the fix before recompiling."
         }
       ]
     },
@@ -1642,7 +1642,7 @@
         "SORT sd-file ON ASCENDING KEY ... INPUT/OUTPUT PROCEDURE sorts in memory (though DFSORT step is faster for huge files).",
         "FUNCTION CURRENT-DATE returns 21-char YYYYMMDDHHMMSShh+offset.",
         "FUNCTION INTEGER-OF-DATE(yyyymmdd) + 30 → DATE-OF-INTEGER handles leap years and month rollovers cleanly.",
-        "JSON PARSE reads inbound UTF-8/EBCDIC JSON straight into a COBOL 01 group with ON EXCEPTION handling."
+        "JSON PARSE reads inbound UTF-8 (CCSID 1208) JSON (or NATIONAL UTF-16) straight into a COBOL 01 group with ON EXCEPTION handling."
       ],
       "syntax": [
         {
@@ -1674,7 +1674,7 @@
       "syntax": [
         {
           "label": "PBR UTS With Relative Page Numbering (RPN)",
-          "code": "CREATE STOGROUP SGFIN VOLUMES ('*'); -- SMS-managed pool\nCREATE DATABASE DBFIN STOGROUP SGFIN BUFFERPOOL BP1;\nCREATE TABLESPACE TSACCT IN DBFIN\n  USING STOGROUP SGFIN\n  SEGSIZE 32           -- UTS attribute (segmented inside parts)\n  NUMPARTS 12          -- e.g., 1 partition per month\n  PAGENUM RELATIVE     -- RPN: each part grows independently up to 1 TB\n  BUFFERPOOL BP1\n  LOCKSIZE ROW;        -- Avoid page/table contention in OLTP\nCREATE TABLE PROD.ACCOUNT (\n  ACCT_ID   CHAR(12)      NOT NULL,\n  OPEN_DT   DATE          NOT NULL,\n  BAL       DECIMAL(13,2) NOT NULL\n) IN DBFIN.TSACCT\n  PARTITION BY (OPEN_DT)\n  (PARTITION 1 ENDING AT ('2026-01-31'),\n   PARTITION 2 ENDING AT ('2026-02-28'));"
+          "code": "CREATE STOGROUP SGFIN VOLUMES ('*'); -- SMS-managed pool\nCREATE DATABASE DBFIN STOGROUP SGFIN BUFFERPOOL BP1;\nCREATE TABLESPACE TSACCT IN DBFIN\n  USING STOGROUP SGFIN\n  SEGSIZE 32           -- UTS attribute (segmented inside parts)\n  NUMPARTS 2  /* add 10 more PARTITION clauses for 12 */          -- e.g., 1 partition per month\n  PAGENUM RELATIVE     -- RPN: each part grows independently up to 1 TB\n  BUFFERPOOL BP1\n  LOCKSIZE ROW;        -- Avoid page/table contention in OLTP\nCREATE TABLE PROD.ACCOUNT (\n  ACCT_ID   CHAR(12)      NOT NULL,\n  OPEN_DT   DATE          NOT NULL,\n  BAL       DECIMAL(13,2) NOT NULL\n) IN DBFIN.TSACCT\n  PARTITION BY (OPEN_DT)\n  (PARTITION 1 ENDING AT ('2026-01-31'),\n   PARTITION 2 ENDING AT ('2026-02-28'));"
         },
         {
           "label": "PBG vs PBR vs Legacy Decision Guide",
@@ -1768,7 +1768,7 @@
       "syntax": [
         {
           "label": "System-Time Temporal Table + Point-in-Time Query",
-          "code": "CREATE TABLE PROD.ACCT_HIST LIKE PROD.ACCOUNT;\nALTER TABLE PROD.ACCOUNT\n  ADD VERSIONING USE HISTORY TABLE PROD.ACCT_HIST;\n\n-- Query balance EXACTLY as it looked on Dec 1 at midnight:\nSELECT ACCT_ID, BAL\n  FROM PROD.ACCOUNT\n   FOR SYSTEM_TIME AS OF '2026-12-01-00.00.00.000000'\n WHERE ACCT_ID = '0012345';\n\n-- Zero-downtime clone swap after offline LOAD into clone:\nEXCHANGE DATA BETWEEN TABLE PROD.ACCOUNT AND PROD.ACCOUNT_CLONE;"
+          "code": "CREATE TABLE PROD.ACCT_HIST LIKE PROD.ACCOUNT;\n/* Requires SYS_START/SYS_END ROW BEGIN/END + TRANS_START + PERIOD SYSTEM_TIME */\nALTER TABLE PROD.ACCOUNT\n  ADD VERSIONING USE HISTORY TABLE PROD.ACCT_HIST;\n\n-- Query balance EXACTLY as it looked on Dec 1 at midnight:\nSELECT ACCT_ID, BAL\n  FROM PROD.ACCOUNT\n   FOR SYSTEM_TIME AS OF '2026-12-01-00.00.00.000000'\n WHERE ACCT_ID = '0012345';\n\n-- Zero-downtime clone swap after offline LOAD into clone:\nEXCHANGE DATA BETWEEN TABLE PROD.ACCOUNT AND PROD.ACCOUNT_CLONE;"
         }
       ],
       "tip": "EXCHANGE DATA BETWEEN base AND clone flips gigabytes of refreshed data in milliseconds without touching readers.",
@@ -1830,11 +1830,11 @@
       "syntax": [
         {
           "label": "4-Step Cursor With HOLD + Commit Every 1,000 Rows",
-          "code": "       EXEC SQL DECLARE C1 CURSOR WITH HOLD FOR\n         SELECT ACCT_ID, BAL\n           FROM PROD.ACCOUNT\n          WHERE STATUS = 'P'\n          FOR UPDATE OF STATUS\n       END-EXEC.\n\n       EXEC SQL OPEN C1 END-EXEC.\n       PERFORM UNTIL SQLCODE = +100\n         EXEC SQL FETCH C1 INTO :HV-ID, :HV-BAL END-EXEC\n         IF SQLCODE = 0\n            EXEC SQL UPDATE PROD.ACCOUNT\n               SET STATUS = 'A'\n             WHERE CURRENT OF C1\n            END-EXEC\n            ADD 1 TO WS-CNT\n            IF WS-CNT >= 1000\n               EXEC SQL COMMIT END-EXEC  *> Safe: WITH HOLD!\n               MOVE 0 TO WS-CNT\n            END-IF\n         END-IF\n       END-PERFORM.\n       EXEC SQL CLOSE C1 END-EXEC."
+          "code": "       EXEC SQL DECLARE C1 CURSOR WITH HOLD FOR\n         SELECT ACCT_ID, BAL\n           FROM PROD.ACCOUNT\n          WHERE STATUS = 'P'\n          FOR UPDATE OF STATUS\n       END-EXEC.\n\n       EXEC SQL OPEN C1 END-EXEC.\n       PERFORM UNTIL SQLCODE NOT = 0  /* exits on +100 OR negative error! */\n         EXEC SQL FETCH C1 INTO :HV-ID, :HV-BAL END-EXEC\n         IF SQLCODE = 0\n            EXEC SQL UPDATE PROD.ACCOUNT\n               SET STATUS = 'A'\n             WHERE CURRENT OF C1\n            END-EXEC\n            ADD 1 TO WS-CNT\n            IF WS-CNT >= 1000\n               EXEC SQL COMMIT END-EXEC  *> Safe: WITH HOLD!\n               MOVE 0 TO WS-CNT\n            END-IF\n         END-IF\n       END-PERFORM.\n       EXEC SQL CLOSE C1 END-EXEC."
         },
         {
           "label": "Cursor Options & When You Need Each",
-          "code": "WITH HOLD        -> Survives COMMIT (batch checkpoint loops)\nFOR READ ONLY    -> Enables block fetch (huge read speedup, no U-locks)\nFOR UPDATE OF c  -> Takes U-lock so WHERE CURRENT OF avoids deadlocks\nOPTIMIZE FOR n   -> Hints optimizer to return first n rows fast (online)\nSCROLL INSENSITIVE -> Move FIRST/LAST/PRIOR/ABSOLUTE (uses temp space)"
+          "code": "WITH HOLD        -> Survives COMMIT (batch checkpoint loops)\nFOR READ ONLY    -> Enables block fetch (huge read speedup, no U-locks)\nFOR UPDATE OF c  -> Takes U-lock so WHERE CURRENT OF avoids deadlocks\nOPTIMIZE FOR n   -> Hints optimizer to return first n rows fast (online)\nINSENSITIVE SCROLL -> Move FIRST/LAST/PRIOR/ABSOLUTE (uses temp space)"
         }
       ],
       "tip": "Note: even a WITH HOLD cursor closes automatically on ROLLBACK or a failing -913 FETCH!",
@@ -1873,7 +1873,7 @@
         },
         {
           "label": "Multi-Row FETCH Into COBOL Host Arrays",
-          "code": "       01 HV-ID-ARR    PIC X(12) OCCURS 100 TIMES.\n       01 HV-BAL-ARR   PIC S9(9)V99 COMP-3 OCCURS 100 TIMES.\n       ...\n       EXEC SQL FETCH NEXT ROWSET FROM C2\n         FOR 100 ROWS INTO :HV-ID-ARR, :HV-BAL-ARR\n       END-EXEC.\n       * Always inspect SQLERRD(3): on final chunk it might be 37, not 100!"
+          "code": "       01 HV-ARRAYS.\n          05 HV-ID-ARR  PIC X(12) OCCURS 100 TIMES.\n          05 HV-BAL-ARR PIC S9(9)V99 COMP-3 OCCURS 100 TIMES.\n       ...\n       /* Declare C2 WITH ROWSET POSITIONING */\n       EXEC SQL FETCH NEXT ROWSET FROM C2\n         FOR 100 ROWS INTO :HV-ID-ARR, :HV-BAL-ARR\n       END-EXEC.\n       * Always inspect SQLERRD(3): on final chunk it might be 37, not 100!"
         }
       ],
       "tip": "Multi-row fetch of 100–500 rows often cuts batch elapsed time and CPU by 30–60%.",
@@ -1944,18 +1944,18 @@
       "summary": "Use Collections and package versioning so updating one program never forces rebinding an entire application Plan.",
       "bullets": [
         "Plan lists Collections via PKLIST (e.g., PAYCOLL.*)—rebind just the modified package.",
-        "VERSION(AUTO) stamps a unique package version matching the load module token (zero downtime during rollouts).",
+        "Precompiler option VERSION(AUTO) stamps the precompile timestamp as the package version (zero downtime during rollouts).",
         "CURRENTDATA(NO) avoids extra share locks on CS read scans—big concurrency boost for OLTP.",
         "VALIDATE(BIND) catches missing tables/columns early; RELEASE(COMMIT) frees locks/threads promptly."
       ],
       "syntax": [
         {
           "label": "How BIND Flags Trade Safety vs Concurrency",
-          "code": "BIND PACKAGE(PAYCOLL) MEMBER(PAYPGM01) -\n  QUALIFIER(PROD)      -- Default schema for unqualified table names\n  OWNER(DB2ADM)        -- Auth ID whose privileges are checked at BIND\n  VALIDATE(BIND)       -- Fail at bind if table/col missing (safer!)\n  ISOLATION(CS)        -- Default row locking (committed reads only)\n  CURRENTDATA(NO)      -- Skips extra share locks (big OLTP boost!)\n  RELEASE(COMMIT)      -- Releases locks/threads at COMMIT\n  VERSION(AUTO)        -- Allows side-by-side zero-downtime rollout"
+          "code": "BIND PACKAGE(PAYCOLL) MEMBER(PAYPGM01) -\n  QUALIFIER(PROD)      -- Default schema for unqualified table names\n  OWNER(DB2ADM)        -- Auth ID whose privileges are checked at BIND\n  VALIDATE(BIND)       -- Fail at bind if table/col missing (safer!)\n  ISOLATION(CS)        -- Default row locking (committed reads only)\n  CURRENTDATA(NO)      -- Skips extra share locks (big OLTP boost!)\n  RELEASE(COMMIT)      -- Releases locks/threads at COMMIT\n  /* VERSION(AUTO) is set at PRECOMPILE (DSNHPC/coprocessor), NOT BIND! */"
         }
       ],
       "tip": "SQLCODE -805 means the package is missing from the Plan's PKLIST—verify runtime PLAN and collection.",
-      "howItWorks": "In early Db2, every DBRM was bound directly into one giant Plan—changing 1 COBOL subroutine forced rebinding 200 programs in the Plan (causing outages and lockouts). Collections + Packages + PKLIST solved that completely: a Plan lists Collection names (PKLIST(PAYCOLL.*, COMMCOLL.*)), and each program binds independently into its Collection. VERSION(AUTO) takes this one step further: instead of overwriting the existing Package in place (which would cause -818 for any currently running CICS transaction or old batch copy!), Db2 keeps multiple versions side-by-side keyed by their unique consistency token. At runtime, CICS/batch automatically picks the exact Package version matching its Load Module token!",
+      "howItWorks": "In early Db2, every DBRM was bound directly into one giant Plan—changing 1 COBOL subroutine forced rebinding 200 programs in the Plan (causing outages and lockouts). Collections + Packages + PKLIST solved that completely: a Plan lists Collection names (PKLIST(PAYCOLL.*, COMMCOLL.*)), and each program binds independently into its Collection. Precompiler/coprocessor option VERSION(AUTO) takes this one step further: it embeds the precompile timestamp as the version ID so BIND creates side-by-side packages instead of overwriting in place (which would cause -818 for any currently running CICS transaction or old batch copy!), Db2 keeps multiple versions side-by-side keyed by their unique consistency token. At runtime, CICS/batch automatically picks the exact Package version matching its Load Module token!",
       "interviewQA": [
         {
           "q": "Why is CURRENTDATA(NO) recommended over CURRENTDATA(YES) for most apps?",
@@ -1987,7 +1987,7 @@
       "syntax": [
         {
           "label": "Safe Upgrade REBIND + Instant Rollback",
-          "code": "-- Upgrade rebind preserving proven access paths:\nREBIND PACKAGE(PAYCOLL.PAYPGM01.(*))\n  PLANMGMT(EXTENDED)    -- Keeps CURRENT, PREVIOUS & ORIGINAL copies\n  APREUSE(WARN)         -- Reuse old path; warn in PLAN_TABLE if changed\n  EXPLAIN(YES);\n\n-- If CPU spikes after REBIND -> instant rollback:\nREBIND PACKAGE(PAYCOLL.PAYPGM01.(*)) SWITCH(PREVIOUS);"
+          "code": "/* DSN REBIND uses hyphen (-) continuations, no -- comments or ; */\nREBIND PACKAGE(PAYCOLL.PAYPGM01.(*)) -\n  PLANMGMT(EXTENDED) -\n  APREUSE(WARN) -\n  EXPLAIN(YES)\n/* Roll back instantly if CPU spikes: */\nREBIND PACKAGE(PAYCOLL.PAYPGM01.(*)) SWITCH(PREVIOUS)"
         }
       ],
       "tip": "PLANMGMT(EXTENDED) keeps Previous and Original access paths so you can instantly REBIND SWITCH(PREVIOUS) if a new plan regresses!",
@@ -2023,7 +2023,7 @@
         },
         {
           "label": "Session A vs Session B Timeline Walkthrough",
-          "code": "t1: Initial DB state -> ACCT 101 BAL = $100\nt2: Session B -> UPDATE ACCOUNT SET BAL=999 WHERE ID=101 (NO COMMIT!)\nt3: Session A -> SELECT BAL WHERE ID=101\n    * WITH UR : Reads $999 immediately (DIRTY READ risk!)\n    * WITH CS : Waits on B's X-lock (or reads $100 if Currently Committed)\nt4: Session B -> COMMIT  (BAL is now permanently $999)\nt5: Session A -> Re-runs SELECT BAL WHERE ID=101 (still no COMMIT in A)\n    * WITH CS : Reads $999 now (NON-REPEATABLE READ! Lock released at t3)\n    * WITH RS : B could NOT commit at t4! A kept S-lock until A commits!\nt6: Session C -> INSERT new row ID=102 (matches A's WHERE STATUS='A')\n    * WITH RS : A's 2nd scan sees row 102 (PHANTOM READ!)\n    * WITH RR : C was BLOCKED by A's range/table lock until A commits!"
+          "code": "t1: Initial DB state -> ACCT 101 BAL = $100\nt2: Session B -> UPDATE ACCOUNT SET BAL=999 WHERE ID=101 (NO COMMIT!)\nt3: Session A -> SELECT BAL WHERE ID=101\n    * WITH UR : Reads $999 immediately (DIRTY READ risk!)\n    * WITH CS : WAITS on B's X-lock! (On z/OS, USECURRENTLYCOMMITTED skips uncommitted INSERT/DELETE only — UPDATE still waits!)\nt4: Session B -> COMMIT  (BAL is now permanently $999)\nt5: Session A -> Re-runs SELECT BAL WHERE ID=101 (still no COMMIT in A)\n    * WITH CS : Reads $999 now (NON-REPEATABLE READ! Lock released at t3)\n    * WITH RS : if A ran BEFORE B's update, A would keep S-lock on qualified rows so B could NOT update/commit until A commits!\nt6: Session C -> INSERT new row ID=102 (matches A's WHERE STATUS='A')\n    * WITH RS : A's 2nd scan sees row 102 (PHANTOM READ!)\n    * WITH RR : C was BLOCKED by A's range/table lock until A commits!"
         },
         {
           "label": "Setting Isolation: Package-Wide vs Per-Query",
@@ -2054,7 +2054,7 @@
       "title": "Lock Escalation, -911 vs -913 & Commit Loop",
       "summary": "Keep UOWs short so batch jobs never escalate to tablespace locks or starve online CICS traffic.",
       "bullets": [
-        "Exceeding NUMLKTS row locks triggers Lock Escalation (table/tablespace lock), freezing concurrent users.",
+        "Exceeding NUMLKTS/LOCKMAX per tablespace triggers Lock Escalation; hitting per-agent NUMLKUS across all spaces fails with -904 / 00C90096 (no escalation!).",
         "-911 = deadlock/timeout WITH rollback already performed by Db2. -913 = WITHOUT rollback (cursor FETCH still closes the cursor).",
         "Reason code (SQLERRD(3) / DSNT501I): 00C90088 = deadlock · 00C9008E = lock timeout.",
         "SKIP LOCKED DATA lets parallel worker jobs grab unlocked queue rows cleanly without blocking each other.",
@@ -2093,7 +2093,7 @@
         },
         {
           "q": "What causes Lock Escalation and how do you prevent it?",
-          "a": "When a single UOW acquires more row/page locks than the tablespace's NUMLKTS threshold (or system NUMLKUS), Db2 trades thousands of fine-grained locks for one coarse table/tablespace lock to save IRLM memory—blocking all other apps. Prevent it by committing every 500–2,000 updates (with a WITH HOLD cursor), keeping batch updates off peak OLTP hours, or using explicit partitioning."
+          "a": "When a single UOW acquires more row/page locks than the tablespace's NUMLKTS threshold (whereas hitting per-agent NUMLKUS fails outright with -904 / 00C90096!), Db2 trades thousands of fine-grained locks for one coarse table/tablespace lock to save IRLM memory—blocking all other apps. Prevent it by committing every 500–2,000 updates (with a WITH HOLD cursor), keeping batch updates off peak OLTP hours, or using explicit partitioning."
         }
       ]
     },
@@ -2130,7 +2130,7 @@
         {
           "code": "-922",
           "name": "Authorization Failure",
-          "detail": "Missing RACF/Db2 GRANT EXECUTE on plan or SELECT/UPDATE on table.",
+          "detail": "Connection/plan authorization failure (-922; missing table privilege is -551). Check GRANT EXECUTE on plan or SELECT/UPDATE on table.",
           "severity": "error"
         }
       ],
@@ -2214,7 +2214,7 @@
       "bullets": [
         "Order index columns left-to-right: equality predicates (=) FIRST, range predicates (>, BETWEEN) LAST.",
         "Add INCLUDE (col) on unique indexes (Db2 10+) to achieve INDEXONLY reads without bloating the unique key.",
-        "High CLUSTERRATIOF (>90%) keeps rows physically ordered with the clustering index—cutting page I/O drastically.",
+        "High CLUSTERRATIOF (>0.90, i.e., 90%) keeps rows physically ordered with the clustering index—cutting page I/O drastically.",
         "Remember every extra index slows INSERT/UPDATE/DELETE and consumes DASD/buffer pool memory."
       ],
       "syntax": [
@@ -2223,7 +2223,7 @@
           "code": "-- Query: WHERE STATUS='A' AND REGION='WEST' AND OPEN_DT >= '2026-01-01'\n--        SELECT CUST_NAME\n\n-- BAD order (OPEN_DT range first blocks matching STATUS & REGION!):\n--   (OPEN_DT, STATUS, REGION)\n\n-- GOOD order (equality first, range last, covering column included):\nCREATE UNIQUE INDEX PROD.IX_CUST_FAST\n  ON PROD.CUSTOMER (STATUS, REGION, OPEN_DT, CUST_ID)\n  INCLUDE (CUST_NAME);"
         }
       ],
-      "tip": "Check SYSIBM.SYSINDEXES.CLUSTERRATIOF after heavy inserts—below 80% signals it is time for REORG.",
+      "tip": "Check SYSIBM.SYSINDEXES.CLUSTERRATIOF after heavy inserts—below 0.80 (80%) signals it is time for REORG.",
       "howItWorks": "Think of a composite index (A, B, C) like a phone book sorted by (Last Name, First Name, City). Finding Smith, John in NYC is instant (MATCHCOLS=3). Finding everyone in NYC without knowing Last Name forces scanning the whole book! That leads to the #1 golden rule for composite indexes: put equality predicates (=) FIRST (most selective first helps pruning), put range predicates (>, <, BETWEEN) LAST because a range stops subsequent index columns from matching cleanly! Adding non-key columns via INCLUDE (only on unique indexes) lets queries satisfy SELECT from the index leaf alone (INDEXONLY=Y) without touching table data pages.",
       "interviewQA": [
         {
@@ -2310,7 +2310,7 @@
       "syntax": [
         {
           "label": "Essential DBA / Senior Dev Catalog Queries",
-          "code": "-- 1. Check clustering & fragmentation before REORG:\nSELECT NAME, TBNAME, CLUSTERRATIOF, NLEVELS\n  FROM SYSIBM.SYSINDEXES WHERE TBCREATOR = 'PROD' AND CLUSTERRATIOF < 85;\n\n-- 2. Trace impact of altering table ACCOUNT:\nSELECT DCOLLID, DNAME, DTYPE FROM SYSIBM.SYSPACKDEP\n WHERE BQUALIFIER = 'PROD' AND BNAME = 'ACCOUNT';\n\n-- 3. Spot long-running / lock-holding threads:\n-DIS THREAD(*) TYPE(ACTIVE) DETAIL"
+          "code": "-- 1. Check clustering & fragmentation before REORG:\nSELECT NAME, TBNAME, CLUSTERRATIOF, NLEVELS\n  FROM SYSIBM.SYSINDEXES WHERE TBCREATOR = 'PROD' AND CLUSTERRATIOF < 0.85;  -- 0.0 to 1.0 scale!\n\n-- 2. Trace impact of altering table ACCOUNT:\nSELECT DCOLLID, DNAME, DTYPE FROM SYSIBM.SYSPACKDEP\n WHERE BQUALIFIER = 'PROD' AND BNAME = 'ACCOUNT';\n\n-- 3. Spot long-running / lock-holding threads:\n-DIS THREAD(*) TYPE(ACTIVE) DETAIL"
         }
       ],
       "tip": "Query SYSPACKDEP before every ALTER TABLE or column rename so zero dependent packages break silently.",
@@ -2332,11 +2332,11 @@
       "subtopic": "1 · Architecture",
       "title": "CICS Region, QR TCB, Open TCBs & Re-Entrancy",
       "summary": "One CICS region multiplexes thousands of concurrent users inside a single z/OS address space using cooperative multitasking.",
-      "howItWorks": "Unlike batch jobs where one program owns the address space until completion, CICS runs thousands of tiny transactions concurrently inside one started task. Traditionally all user code ran on one Quasi-Reentrant TCB (QR TCB): CICS runs Task A until it hits an EXEC CICS wait (file I/O, terminal, Db2), suspends Task A, and switches immediately to Task B—giving sub-second throughput with minimal overhead. Modern CICS adds the Open Transaction Environment (OTE), letting THREADSAFE programs run truly in parallel on L8/L9 open TCBs alongside Db2 calls without bottlenecking the single QR TCB. Because multiple tasks share one copy of your load module in memory, every COBOL-CICS program must be re-entrant (RENT) and never alter static state across tasks.",
+      "howItWorks": "Unlike batch jobs where one program owns the address space until completion, CICS runs thousands of tiny transactions concurrently inside one started task. Traditionally all user code ran on one Quasi-Reentrant TCB (QR TCB): CICS runs Task A until it hits an EXEC CICS wait (file I/O, terminal, Db2), suspends Task A, and switches immediately to Task B—giving sub-second throughput with minimal overhead. Modern CICS adds the Open Transaction Environment (OTE), letting THREADSAFE programs run truly in parallel on L8 open TCBs (L9 is for USERKEY OPENAPI) alongside Db2 calls without bottlenecking the single QR TCB. Because multiple tasks share one copy of your load module in memory, every COBOL-CICS program must be re-entrant (RENT) and never alter static state across tasks.",
       "bullets": [
         "Task = one execution instance of a Transaction (4-char TRANSID) serving one user request; ends quickly via EXEC CICS RETURN.",
         "QR TCB = single quasi-reentrant thread; blocking OS calls or infinite loops freeze the whole region (triggers AICA runaway abend!).",
-        "OTE (L8/L9 open TCBs) lets CONCURRENCY(THREADSAFE) programs run Db2 SQL in parallel without constant TCB-switching overhead.",
+        "OTE (L8 open TCBs (L9 is for USERKEY OPENAPI)) lets CONCURRENCY(THREADSAFE) programs run Db2 SQL in parallel without constant TCB-switching overhead.",
         "Re-entrancy rule: compile with RENT so every task receives its own fresh copy of WORKING-STORAGE in dynamic storage."
       ],
       "syntax": [
@@ -2376,7 +2376,7 @@
         "PCT -> RDO TRANSACTION (maps 4-char TRANSID like INQ1 to initial PROGRAM name).",
         "PPT -> RDO PROGRAM / MAPSET (tracks load module, language, THREADSAFE, and RESIDENT flags).",
         "FCT -> RDO FILE (links logical CICS DD name to physical VSAM DSN and allowed operations: READ/ADD/UPDATE/DELETE/BROWSE).",
-        "CEDA DEFINE / INSTALL persists into CSD; CEMT SET PROG(x) NEWCOPY activates a freshly compiled load module in memory immediately."
+        "CEDA DEFINE / INSTALL persists into CSD; CEMT SET PROG(x) NEWCOPY marks a freshly compiled load module for reload once RESCOUNT hits 0 (use PHASEIN to swap immediately for new tasks without waiting)."
       ],
       "syntax": [
         {
@@ -2478,10 +2478,10 @@
       "moduleId": "cics",
       "subtopic": "2 · Pseudo-Conv",
       "title": "Channels & Containers (Replacing 32 KB COMMAREA)",
-      "summary": "Break past the legacy 32,767-byte COMMAREA cap with named, typed containers that also handle automatic codepage conversion.",
-      "howItWorks": "Legacy COMMAREA caps payloads at 32,767 bytes (32 KB), forcing teams to pack fragile positional copybooks or spill overflow records into TSQs. IBM introduced Channels and Containers to replace COMMAREA cleanly: a Channel is simply a named bag (up to 16 chars) passed on LINK, XCTL, START, or RETURN, holding any number of named Containers (up to 16 chars each) with virtually no 32 KB limit! Containers can be typed CHAR (enabling automatic UTF-8 / EBCDIC CCSID conversion for APIs/JSON) or BIT (raw binary/COMP-3). Even better, SET(ADDRESS OF ...) avoids copying large payloads, and callers never have to manually synchronize exact LENGTH padding between versions.",
+      "summary": "Break past the legacy 32,763-byte COMMAREA cap with named, typed containers that also handle automatic codepage conversion.",
+      "howItWorks": "Legacy COMMAREA caps payloads at 32,763 bytes (32,767 minus 4 bytes reserved by CICS), forcing teams to pack fragile positional copybooks or spill overflow records into TSQs. IBM introduced Channels and Containers to replace COMMAREA cleanly: a Channel is simply a named bag (up to 16 chars) passed on LINK, XCTL, START, or RETURN, holding any number of named Containers (up to 16 chars each) with virtually no 32 KB limit! Containers can be typed CHAR (enabling automatic UTF-8 / EBCDIC CCSID conversion for APIs/JSON) or BIT (raw binary/COMP-3). Even better, SET(ADDRESS OF ...) avoids copying large payloads, and callers never have to manually synchronize exact LENGTH padding between versions.",
       "bullets": [
-        "COMMAREA max size = 32,767 bytes (LENGERR AEIV if exceeded); single positional block shared across caller and callee.",
+        "COMMAREA max size = 32,763 bytes (RESP2=11 if exceeded) (LENGERR AEIV if exceeded); single positional block shared across caller and callee.",
         "Channel = named bundle of typed Containers; no 32 KB ceiling and zero positional coupling between caller and callee.",
         "PUT CONTAINER stores data (CHAR for text/codepage conversion, BIT for packed/binary); GET CONTAINER reads it via INTO or SET.",
         "Containers belong to the task and vanish automatically when the task ends—unless passed on RETURN TRANSID or START."
@@ -2496,14 +2496,14 @@
         {
           "code": "AEIV",
           "name": "LENGERR on COMMAREA > 32 KB",
-          "detail": "Passing >32,767 bytes in COMMAREA abends with AEIV (EIBRESP=22). Migrate multi-record payloads to Channels & Containers.",
+          "detail": "Passing >32,763 bytes in COMMAREA abends with AEIV (EIBRESP=22). Migrate multi-record payloads to Channels & Containers.",
           "severity": "error"
         }
       ],
       "interviewQA": [
         {
           "q": "What are three concrete advantages of Channels and Containers over COMMAREA?",
-          "a": "First, no 32,767-byte ceiling—you can pass megabytes safely across LINK/XCTL. Second, loose coupling: caller and callee exchange independently named containers instead of matching one rigid byte-offset structure. Third, CHAR containers support automatic CCSID character conversion (for example UTF-8 to EBCDIC) when bridging web or Java components."
+          "a": "First, no 32,763-byte ceiling—you can pass megabytes safely across LINK/XCTL. Second, loose coupling: caller and callee exchange independently named containers instead of matching one rigid byte-offset structure. Third, CHAR containers support automatic CCSID character conversion (for example UTF-8 to EBCDIC) when bridging web or Java components."
         }
       ],
       "tip": "Prefer BIT containers for COBOL copybooks containing COMP/COMP-3 fields so CICS never corrupts binary bytes via codepage translation."
@@ -2546,13 +2546,13 @@
         "Physical Map (TYPE=MAP) lives in DFHRPL and renders static labels/positions; Symbolic Map (TYPE=DSECT) is the COBOL copybook.",
         "-L (PIC S9(4) COMP): length of input typed (or set -1 to place dynamic cursor on SEND MAP CURSOR!).",
         "-F (1 byte): flag byte on input; X\"80\" indicates field was cleared with Erase EOF.",
-        "-A (1 byte): attribute byte on output (move DFHBMBRY/DFHBMPRF from DFHBMSCA to change color/protection dynamically).",
+        "-A (1 byte): attribute byte on output (move DFHBMBRY [bright, not red!]/DFHBMPRF from DFHBMSCA to change color/protection dynamically).",
         "-I / -O: input value received vs output value sent (they share the exact same memory via REDEFINES!)."
       ],
       "syntax": [
         {
           "label": "Dynamic Cursor & Error Highlight via Symbolic Map",
-          "code": "COPY DFHBMSCA.\n* Highlight ACCTID in bright/red and move cursor directly to it:\nIF ACCTIDL = 0\n   MOVE -1        TO ACCTIDL\n   MOVE DFHBMBRY  TO ACCTIDA\n   MOVE 'ACCOUNT ID IS REQUIRED' TO MSGO\n   EXEC CICS SEND MAP('CUSTM1') MAPSET('CUSTMS')\n        DATAONLY CURSOR ERASE RESP(WS-RESP)\n   END-EXEC\nEND-IF."
+          "code": "COPY DFHBMSCA.\n* Highlight ACCTID in bright/red and move cursor directly to it:\nIF ACCTIDL = 0\n   MOVE -1        TO ACCTIDL\n   MOVE DFHBMBRY  TO ACCTIDA\n   MOVE 'ACCOUNT ID IS REQUIRED' TO MSGO\n   EXEC CICS SEND MAP('CUSTM1') MAPSET('CUSTMS')\n        DATAONLY CURSOR RESP(WS-RESP)  * NEVER combine ERASE with DATAONLY!\n   END-EXEC\nEND-IF."
         }
       ],
       "interviewQA": [
@@ -2614,7 +2614,7 @@
       "syntax": [
         {
           "label": "Write, Random Read & Delete a User-Scoped TSQ",
-          "code": "STRING 'PG' EIBTRNID EIBTRMID DELIMITED BY SIZE INTO WS-TSQ.\nEXEC CICS WRITEQ TS QUEUE(WS-TSQ)\n     FROM(WS-ROW) LENGTH(LENGTH OF WS-ROW)\n     ITEM(WS-ITEM-NO) AUXILIARY RESP(WS-RESP)\nEND-EXEC.\n* Random page fetch later:\nEXEC CICS READQ TS QUEUE(WS-TSQ)\n     INTO(WS-ROW) ITEM(WS-PAGE-IDX) RESP(WS-RESP)\nEND-EXEC.\n* Cleanup on exit (ignore QIDERR = AEYH):\nEXEC CICS DELETEQ TS QUEUE(WS-TSQ) RESP(WS-RESP) END-EXEC."
+          "code": "STRING 'PG' EIBTRNID EIBTRMID DELIMITED BY SIZE INTO WS-TSQ16.\nEXEC CICS WRITEQ TS QNAME(WS-TSQ16)  * 16-byte safe; QUEUE() caps at 8!\n     FROM(WS-ROW) LENGTH(LENGTH OF WS-ROW)\n     ITEM(WS-ITEM-NO) AUXILIARY RESP(WS-RESP)\nEND-EXEC.\n* Random page fetch later:\nEXEC CICS READQ TS QNAME(WS-TSQ16)\n     INTO(WS-ROW) ITEM(WS-PAGE-IDX) RESP(WS-RESP)\nEND-EXEC.\n* Cleanup on exit (ignore QIDERR = AEYH):\nEXEC CICS DELETEQ TS QNAME(WS-TSQ16) RESP(WS-RESP) END-EXEC."
         }
       ],
       "pitfalls": [
@@ -2676,7 +2676,7 @@
       "syntax": [
         {
           "label": "Addressability to CWA + Dynamic GETMAIN Buffer",
-          "code": "EXEC CICS ADDRESS CWA(ADDRESS OF LS-CWA) END-EXEC.\nEXEC CICS GETMAIN SET(ADDRESS OF LS-BUF)\n     FLENGTH(65536) INITIMG(X'00') RESP(WS-RESP)\nEND-EXEC.\n* ... use LS-BUF ...\nEXEC CICS FREEMAIN DATA(LS-BUF) RESP(WS-RESP) END-EXEC."
+          "code": "EXEC CICS ADDRESS CWA(ADDRESS OF LS-CWA) END-EXEC.\nEXEC CICS GETMAIN SET(ADDRESS OF LS-BUF)\n     FLENGTH(65536) INITIMG(WS-NULL-BYTE)  * 1-byte PIC X VALUE X'00' in COBOL RESP(WS-RESP)\nEND-EXEC.\n* ... use LS-BUF ...\nEXEC CICS FREEMAIN DATA(LS-BUF) RESP(WS-RESP) END-EXEC."
         }
       ],
       "interviewQA": [
@@ -2755,7 +2755,7 @@
       "subtopic": "5 · Files & Db2",
       "title": "CICS-Db2 Attachment & Two-Phase SYNCPOINT",
       "summary": "Coordinate VSAM, TSQ, and Db2 updates atomically inside CICS using DB2CONN/DB2ENTRY and EXEC CICS SYNCPOINT.",
-      "howItWorks": "CICS connects to Db2 through the CICS-Db2 Attachment Facility configured via RDO objects: DB2CONN defines the region-wide Db2 subsystem ID and pool threads, DB2ENTRY assigns dedicated/priority threads + PLAN/PKLIST to high-volume transactions, and DB2TRAN maps additional TRANSIDs to a DB2ENTRY. Because CICS is the Two-Phase Commit (2PC) coordinator for all recoverable resources in the task (VSAM, recoverable TSQ/TDQ, and Db2), you must NEVER execute EXEC SQL COMMIT or EXEC SQL ROLLBACK directly inside CICS! Always issue EXEC CICS SYNCPOINT (or SYNCPOINT ROLLBACK) so VSAM and Db2 commit or roll back together atomically.",
+      "howItWorks": "CICS connects to Db2 through the CICS-Db2 Attachment Facility configured via RDO objects: DB2CONN defines the region-wide Db2 subsystem ID and pool threads, DB2ENTRY assigns dedicated/priority threads + PLAN (PKLIST belongs on BIND PLAN, not DB2ENTRY) to high-volume transactions, and DB2TRAN maps additional TRANSIDs to a DB2ENTRY. Because CICS is the Two-Phase Commit (2PC) coordinator for all recoverable resources in the task (VSAM, recoverable TSQ/TDQ, and Db2), you must NEVER execute EXEC SQL COMMIT or EXEC SQL ROLLBACK directly inside CICS! Always issue EXEC CICS SYNCPOINT (or SYNCPOINT ROLLBACK) so VSAM and Db2 commit or roll back together atomically.",
       "bullets": [
         "DB2CONN = region-level Db2 link (SSID, Pool threads); DB2ENTRY = txn-specific thread pool + PLAN; DB2TRAN = extra TRANSID mapping.",
         "Commit rule: inside CICS, use EXEC CICS SYNCPOINT / SYNCPOINT ROLLBACK — never EXEC SQL COMMIT (causes error / breaks 2PC!).",
@@ -2790,10 +2790,10 @@
       "subtopic": "6 · Xpediter & Ops",
       "title": "Xpediter/CICS Debugging (XPED, XPRT & File Util)",
       "summary": "Trap live CICS transactions at source level, inspect COMMAREA/Containers/EIB, fix bad data live, and browse VSAM/TSQ right inside XPED.",
-      "howItWorks": "BMC AMI DevX Code Debug for CICS (Compuware Xpediter/CICS) is the gold-standard interactive debugger for online CICS transactions. Launching XPED displays source code (requires a synced DDIO/SLS member matching the DFHRPL load module!), while XPRT provides protection-only trapping without source. Before invoking your screen, set a TRAP or breakpoint on your program (Menu 2.1 Source Listing + B for before), then run the transaction on the same terminal (or trap another user/MQ-triggered txn!). When it pauses, PF9 steps 1 statement, PF12 executes GO, KEEP pins variables, and Menu 1.6 (File Utility) lets you inspect/edit VSAM, TSQ, and TDQ records right beside the debugger—far richer than CEDF, which sees only EXEC CICS commands!",
+      "howItWorks": "BMC AMI DevX Code Debug for CICS (Compuware Xpediter/CICS) is the gold-standard interactive debugger for online CICS transactions. Launching XPED displays source code (requires a synced DDIO/SLS member matching the DFHRPL load module!), while XPRT defaults to Break/Abend (2.1) and traps/protects transactions without requiring source listing. Before invoking your screen, set a TRAP or breakpoint on your program (Menu 2.L Source Listing + B for before), then run the transaction on the same terminal (or trap another user/MQ-triggered txn!). When it pauses, PF9 steps 1 statement, PF12 executes GO, KEEP pins variables, and Menu 5.1/5.2/5.3 (File Utility) lets you inspect/edit VSAM, TSQ, and TDQ records right beside the debugger—far richer than CEDF, which sees only EXEC CICS commands!",
       "bullets": [
         "XPED = full COBOL source-level debugger (needs matching DDIO); XPRT = trap/intercept protection mode without source.",
-        "Essential menus: 2.1 Source Listing (set B/A breakpoints), 1.6 File Utility (browse/edit VSAM/TSQ/TDQ), 2.4 Memory/Working-Storage, 9.4 Storage Protection.",
+        "Essential menus: 2.L Source Listing (set B/A breakpoints), 5.1/5.2/5.3 File Utility (VSAM/TSQ/TDQ), 2.3 Working-Storage, 1.6 Trap Summary, 1.8 Storage Protection.",
         "Runtime keys: PF6 = Locate, PF9 = Step 1 statement (GO 1), PF12 = GO to next breakpoint or end, PF3 = Exit/Menu.",
         "Use XPED Trap Summary (1.6 / SE) to trap transactions started by another terminal or ATI background trigger cleanly.",
         "Xpediter vs CEDF: CEDF intercepts ONLY EXEC CICS commands (zero COBOL IF/MOVE visibility); Xpediter steps every COBOL line AND inspects hex!"
@@ -2801,7 +2801,7 @@
       "syntax": [
         {
           "label": "Typical Xpediter/CICS (XPED) Triage Flow",
-          "code": "* 1. Clear terminal -> type: XPED -> Enter\n* 2. Select 2.1 (Source Listing) -> enter PROGRAM=ACCTINQ\n* 3. Type B on line of READ/COMPUTE -> press PF3 back to CICS\n* 4. Type transaction: INQ1 -> pauses right at breakpoint!\n* 5. Commands on XPED screen:\n     KEEP WS-ACCT-NO\n     KEEP EIBRESP\n     PEEK WS-COMMAREA HEX\n* 6. PF9 = step 1 line | PF12 = GO | DELETE ALL before exit!"
+          "code": "* 1. Clear terminal -> type: XPED -> Enter\n* 2. Select 2.L (Source Listing) -> enter PROGRAM=ACCTINQ\n* 3. Type B on line of READ/COMPUTE -> press PF3 back to CICS\n* 4. Type transaction: INQ1 -> pauses right at breakpoint!\n* 5. Commands on XPED screen:\n     KEEP WS-ACCT-NO\n     KEEP EIBRESP\n     PEEK WS-COMMAREA HEX\n* 6. PF9 = step 1 line | PF12 = GO | DELETE ALL before exit!"
         }
       ],
       "pitfalls": [
@@ -3294,7 +3294,7 @@
       "syntax": [
         {
           "label": "Tier Buckets & Safe Error Rate",
-          "code": "SELECT CUST_ID,\n       COALESCE(NICKNAME, NAME) AS DISPLAY_NAME,\n       CASE\n         WHEN BAL IS NULL   THEN 'UNKNOWN'\n         WHEN BAL >= 10000  THEN 'VIP'\n         ELSE 'STANDARD'\n       END AS TIER,\n       ERR_CNT / NULLIF(RUN_CNT, 0) AS ERR_RATE\n  FROM ACCOUNT;"
+          "code": "SELECT CUST_ID,\n       COALESCE(NICKNAME, NAME) AS DISPLAY_NAME,\n       CASE\n         WHEN BAL IS NULL   THEN 'UNKNOWN'\n         WHEN BAL >= 10000  THEN 'VIP'\n         ELSE 'STANDARD'\n       END AS TIER,\n       CAST(ERR_CNT AS DECIMAL(9,4)) / NULLIF(RUN_CNT, 0) AS ERR_RATE\n  FROM ACCOUNT;"
         }
       ],
       "tip": "Order CASE WHEN checks from strictest to broadest so upper buckets are never shadowed.",
@@ -3473,16 +3473,16 @@
         "DB.2.1: Job Scheduling (calendars, days, time windows, SCHIDs).",
         "DB.2.4: Job Triggering (when Job A finishes, auto-schedule Job B).",
         "DB.2.7: Modify Resolved Schedule Dates (one-cycle date overrides online).",
-        "DB.3.2: Job Predecessors · DB.6: Dataset Predecessors/Tracking · DB.10: Cross-Platform XPJOB definitions."
+        "DB.3.2: Job Predecessors · DB.2.6: Dataset Triggering · DB.6: Data Set Definition · DB.10: Cross-Platform XPJOB definitions."
       ],
       "syntax": [
         {
           "label": "Quick CA 7 Panel Cheat Sheet",
-          "code": "DB.1   -> Job definition (JCLLIB, member, parms)\nDB.2.1 -> Schedules & run times\nDB.2.4 -> Job triggers  |  DB.2.7 -> Override resolved dates\nDB.3.2 -> Predecessors  |  DB.6   -> Dataset reqs  |  DB.10 -> XPJOB"
+          "code": "DB.1   -> Job definition (JCLLIB, member, parms)\nDB.2.1 -> Schedules & run times\nDB.2.4 -> Job triggers  |  DB.2.7 -> Override resolved dates\nDB.3.2 -> Predecessors  |  DB.2.6 -> Dataset triggers | DB.6 -> DSN def  |  DB.10 -> XPJOB"
         }
       ],
       "tip": "After updating a DB.2.1 schedule or calendar, always run RESOLV so future schedule days regenerate.",
-      "howItWorks": "Memorize the exact Broadcom CA 7 DB.* panels by function: DB.1 defines the job itself (member/lib/parms), DB.2.1 defines WHEN it runs (calendars/SCHID), DB.2.4 defines WHAT it triggers afterward (job triggering), DB.2.7 edits resolved run dates online, DB.3.2 sets predecessor jobs it waits on, DB.6 tracks dataset requirements/triggers, and DB.10 defines cross-platform XPJOBs.",
+      "howItWorks": "Memorize the exact Broadcom CA 7 DB.* panels by function: DB.1 defines the job itself (member/lib/parms), DB.2.1 defines WHEN it runs (calendars/SCHID), DB.2.4 defines WHAT it triggers afterward (job triggering), DB.2.7 edits resolved run dates online, DB.3.2 sets predecessor jobs it waits on, DB.2.6 configures dataset triggers, DB.4 stores prose/documentation, DB.6 defines datasets, DB.7 edits JCL libraries, and DB.10 defines cross-platform XPJOBs.",
       "interviewQA": [
         {
           "q": "Which CA 7 panels define a job's trigger vs its predecessors?",
@@ -3497,7 +3497,7 @@
       "title": "SCHID, SCAL Calendars, RESOLV & Triggers",
       "summary": "Use Schedule IDs (SCHIDs) so one job can behave differently on daily, weekly, and month-end runs.",
       "bullets": [
-        "SCHID (001–255) distinguishes run variants of the same job (e.g., SCHID=001 daily, SCHID=002 month-end).",
+        "SCHID (001–999 in r12+; 001–255 older) distinguishes run variants of the same job (e.g., SCHID=001 daily, SCHID=002 month-end).",
         "SCAL (base calendars) encode business days, weekends, and bank holidays.",
         "RESOLV compiles DB.2.1 + SCAL into resolved calendar run dates (typically rolled annually).",
         "Lead/Lookback rules link triggers accurately across midnight boundaries."
@@ -3532,11 +3532,11 @@
       "syntax": [
         {
           "label": "Top Daily CA 7 Commands",
-          "code": "LQ,JOB=PAYDLY,LIST=RQMT\nLRLOG,JOB=PAYDLY,DATE=26360\nFSTRUC,JOB=PAYDLY,LIST=ALL\nDEMAND,JOB=PAYDLY,SCHID=001,HOLD=YES"
+          "code": "LQ,JOB=PAYDLY,LIST=RQMT\nLRLOG,JOB=PAYDLY,DATE=*26360\nFSTRUC,JOB=PAYDLY,LIST=ALL\nDEMANDH,JOB=PAYDLY,SCHID=001"
         }
       ],
-      "tip": "Always pass HOLD=YES when running DEMAND for investigation so you can review JCL before releasing.",
-      "howItWorks": "In a live incident, four read-only commands keep you safe: LQ,LIST=RQMT (why is it waiting?), LRLOG (what happened the last 10 runs—did duration spike?), LJOB,LIST=ALL (what JCL/SCHID defines it?), and FSTRUC (what downstream SLAs break if this job slips?). Always pass HOLD=YES on DEMAND so you inspect parms before letting it fire.",
+      "tip": "Always use DEMANDH instead of plain DEMAND for investigation so you can review JCL before releasing.",
+      "howItWorks": "In a live incident, four read-only commands keep you safe: LQ,LIST=RQMT (why is it waiting?), LRLOG (what happened the last 10 runs—did duration spike?), LJOB,LIST=ALL (what JCL/SCHID defines it?), and FSTRUC (what downstream SLAs break if this job slips?). Always use DEMANDH (DEMAND with hold) so you inspect parms before letting it fire.",
       "interviewQA": [
         {
           "q": "How do you trace every downstream job affected if PAYEXT fails?",
@@ -3559,7 +3559,7 @@
       "syntax": [
         {
           "label": "Inspecting VRM & Restarting Cleanly",
-          "code": "LRES,RSRC=DB2_BILL_EXCL      /* Check who holds VRM lock */\nRESTART,JOB=PAYDLY,CA11=YES,STEP=STEP03"
+          "code": "LRES,JOB=PAYDLY      /* Check who holds VRM lock */\nRESTART,JOB=PAYDLY,START=STEP03"
         }
       ],
       "tip": "Never manually delete a GDG output of a CA 11-managed job—let U11RMS handle dataset backout safely.",
@@ -3586,7 +3586,7 @@
       "syntax": [
         {
           "label": "60s Check for a Delayed CA 7 Job",
-          "code": "1. LQ,JOB=MYJOB,LIST=RQMT   -> find exact blocker\n2. LRLOG,JOB=BLOCKER_JOB    -> did predecessor abend?\n3. LJOB,JOB=MYJOB,LIST=JCL  -> verify JCL member/lib"
+          "code": "1. LQ,JOB=MYJOB,LIST=RQMT   -> find exact blocker\n2. LRLOG,JOB=BLOCKER_JOB    -> did predecessor abend?\n3. LJCL,JOB=MYJOB  (or LJOB,JOB=MYJOB,LIST=ALL)  -> verify JCL member/lib"
         }
       ],
       "tip": "Posting a fake predecessor completion silently lets downstream jobs process yesterday's stale file!",
@@ -3607,7 +3607,7 @@
       "bullets": [
         "Core tiers: Control-M Web/EM Client (GUI), Enterprise Manager Server, Control-M/Server (scheduler brain), Agents / CTM for z/OS.",
         "SMART Folders group related jobs, share folder-level variables, apply common Rule-Based Calendars (RBC), and run folder-level Actions.",
-        "Modern Web GUI calls In/Out Conditions \"Events\" inside the Prerequisites tab: Wait For Events / Events to Add / Events to Delete.",
+        "Modern Web GUI calls In/Out Conditions \"Events\": Wait For Events sits in Prerequisites; Events to Add / Delete live under Actions.",
         "Event dates: ODAT (isolated per business day — RECOMMENDED) vs STAT (static, persists until manually deleted!)."
       ],
       "syntax": [
@@ -3694,7 +3694,7 @@
       "syntax": [
         {
           "label": "Minimal Control-M Jobs-as-Code JSON",
-          "code": "{\n  \"PAY_FOLDER\": {\n    \"Type\": \"Folder\",\n    \"RUN_EXTRACT\": { \"Type\": \"Job:OS400|ZOS\", \"MemName\": \"PAYEXT\" }\n  }\n}"
+          "code": "{\n  \"PAY_FOLDER\": {\n    \"Type\": \"Folder\",\n    \"RUN_EXTRACT\": { \"Type\": \"Job:zOS:Member\", \"MemberLibrary\": \"PROD.JCLLIB\" }\n  }\n}"
         }
       ],
       "tip": "Pair BIM critical-path alerts with on-call escalation 30–60 minutes before SLA breach—not after.",
@@ -3712,18 +3712,18 @@
       "subtopic": "4 · Control-M Core",
       "title": "Control-M GUI: Planning Domain & Workspaces",
       "summary": "Design, validate, version, and promote batch workflows visually inside Control-M Web / EM Planning workspaces.",
-      "howItWorks": "In the BMC Control-M application (Web or Workload Automation client), every build starts in the Planning domain inside a Workspace—an isolated draft copy of one or more Folders (like a Git branch!). Selecting any Folder, Sub-Folder, or Job opens the right-hand Properties Pane with five core tabs: General (job type, host/agent, member/script, Run As, application/sub-application), Scheduling (Rule-Based Calendar, specific days, active-from/until, cyclic settings), Prerequisites (Wait For Events / Events to Add or Delete—formerly In/Out Conditions!), Actions (If-Actions / On-Do rules, Notifications, Lock Resources, Resource Pools), and Monitoring (statistics & alerts). Before hitting Check In, Control-M runs Site Standards validation to enforce naming conventions, valid calendars, and mandatory fields across teams—keeping broken jobs out of production.",
+      "howItWorks": "In the BMC Control-M application (Web or Workload Automation client), every build starts in the Planning domain inside a Workspace—an isolated draft copy of one or more Folders (like a Git branch!). Selecting any Folder, Sub-Folder, or Job opens the right-hand Properties Pane with five core tabs: General (job type, host/agent, member/script, Run As, application/sub-application), Scheduling (Rule-Based Calendar, specific days, active-from/until, cyclic settings), Prerequisites (Wait For Events, Lock Resources, Resource Pools), Actions (Events to Add/Delete, If-Actions / On-Do rules, Notifications), and Monitoring (statistics & alerts). Before hitting Check In, Control-M runs Site Standards validation to enforce naming conventions, valid calendars, and mandatory fields across teams—keeping broken jobs out of production.",
       "bullets": [
         "Workspaces isolate draft edits until you click Check In (and keep version History + Compare/Diff + Take Ownership!).",
         "Folder hierarchy: Folder / SMART Folder -> Sub-Folder -> Reference Sub-Folder (reusable templates) -> Jobs (OS, z/OS, File Transfer, DB, Cloud).",
-        "5 Properties Pane tabs: General | Scheduling | Prerequisites (Events) | Actions (If-Actions / Notifications / Resources) | Monitoring.",
+        "5 Properties Pane tabs: General | Scheduling | Prerequisites (Events / Locks / Pools) | Actions (Add/Del Events / If-Actions / Notify) | Monitoring.",
         "Site Standards validate naming, RBC calendars, and required fields automatically before Check In—plus Find & Update performs safe bulk edits.",
         "From Planning you can run Validate, Forecast preview, and Check In / Deploy (or promote via Workload Change Manager / WCM)."
       ],
       "syntax": [
         {
           "label": "Planning Domain GUI Workflow (Check Out -> Deploy)",
-          "code": "Planning Domain -> New Workspace -> Load Folder (e.g., PAY_DLY)\n  1. Check Out folder (locks draft; others see read-only)\n  2. Edit Job Properties:\n       General       -> Type: z/OS | MemName: PAYEXT | Host: LPAR1\n       Scheduling    -> RBC: WORKDAYS_EXCL_HOL | Time: From 01:00\n       Prerequisites -> Wait For: PAY_START-ODAT | Add: PAY_EXT_OK-ODAT\n       Actions       -> If OSCOMPSTAT > 4 -> Notify Ops + Stop\n  3. Run Validation & Site Standards -> Resolve any red flags\n  4. Check In (enter Change Ticket / CR comment) -> Ready for New Day!"
+          "code": "Planning Domain -> New Workspace -> Load Folder (e.g., PAY_DLY)\n  1. Check Out folder (locks draft; others see read-only)\n  2. Edit Job Properties:\n       General       -> Type: z/OS | MemName: PAYEXT | Host: LPAR1\n       Scheduling    -> RBC: WORKDAYS_EXCL_HOL | Time: From 01:00\n       Prerequisites -> Wait For: PAY_START-ODAT | Locks: DB2_PAY\n       Actions       -> Events to Add: PAY_EXT_OK-ODAT | If OSCOMPSTAT > 4 -> Notify\n  3. Run Validation & Site Standards -> Resolve any red flags\n  4. Check In (enter Change Ticket / CR comment) -> Ready for New Day!"
         }
       ],
       "pitfalls": [
@@ -3741,7 +3741,7 @@
         },
         {
           "q": "In Control-M Web GUI, where do In/Out Conditions live now?",
-          "a": "In modern Control-M Web (v9.0.21+), classic In/Out Conditions were renamed Events and live under the Prerequisites tab inside the Properties Pane (Wait For Events, Events to Add, and Events to Delete). Similarly, Quantitative/Control Resources appear as Resource Pools and Lock Resources under Actions."
+          "a": "In modern Control-M Web (v9.0.21+), classic In/Out Conditions were renamed Events: Wait For Events plus Lock Resources and Resource Pools live under Prerequisites, while Events to Add and Events to Delete live under Actions."
         }
       ],
       "tip": "Always click Order (with ODATE check!) after Check In if today’s New Day already ran—otherwise edits wait until tomorrow’s New Day!"
@@ -3752,11 +3752,11 @@
       "subtopic": "5 · Control-M Ops",
       "title": "Control-M GUI: Monitoring Domain, Viewpoints & Actions",
       "summary": "Triage live production queues visually using Viewpoints, job color states, Why, Waiting Info, Neighborhood, and safe right-click actions.",
-      "howItWorks": "During production shifts and 2 AM escalations, operators live inside the Monitoring domain. Viewpoints filter tens of thousands of daily jobs down to one Application, Service, Host, or Status (for example, Ended Not OK). Each job tile displays a clear status color: Grey (Wait Condition/Event, Wait Resource, Wait Time, Wait User, Wait Host), Yellow (Executing), Green (Ended OK), Red (Ended Not OK), or Blue (Deleted). Right-clicking any job reveals the entire triage toolkit: Why explains the exact blocker preventing execution, Waiting Info lists missing Events/Resources/Host capacity, Neighborhood renders the upstream and downstream dependency graph visually, and Output / Log / Statistics pull JES SYSOUT and runtime averages straight into the browser—no green-screen hop required!",
+      "howItWorks": "During production shifts and 2 AM escalations, operators live inside the Monitoring domain. Viewpoints filter tens of thousands of daily jobs down to one Application, Service, Host, or Status (for example, Ended Not OK). Each job tile displays a clear status color: Grey (Wait Condition/Event/Time), Blue (Wait Resource / Wait Host), Pink (Wait User / Confirm), Yellow (Executing), Green (Ended OK), or Red (Ended Not OK). Right-clicking any job reveals the entire triage toolkit: Why explains the exact blocker preventing execution, Waiting Info lists missing Events/Resources/Host capacity, Neighborhood renders the upstream and downstream dependency graph visually, and Output / Log / Statistics pull JES SYSOUT and runtime averages straight into the browser—no green-screen hop required!",
       "bullets": [
         "Job states: Wait Time, Wait Event/Condition, Wait Resource, Wait User (Hold/Confirm), Executing (yellow), Ended OK (green), Ended Not OK (red).",
         "Top triage clicks: Why (single fastest blocker answer!), Waiting Info (exact missing Events/Locks), Neighborhood (dependency map), Log, Output, Statistics.",
-        "Action menu: Hold / Free | Run Now (ignores schedule/conditions? check option!) | Rerun | Kill | Bypass | Confirm | Set to OK | Delete / Undelete.",
+        "Action menu: Hold / Free | Run Now (bypasses schedule/wait unless configured) | Rerun | Kill | Bypass | Confirm | Set to OK | Delete / Undelete.",
         "Alerts pane aggregates NOTOK, late-to-start, late-to-finish, and long-running jobs with Notes/Assigned-To ownership tracking.",
         "Services tile (BIM / SLA Management) turns Amber/Red automatically when a critical-path job risks missing the business SLA deadline."
       ],
@@ -3776,7 +3776,7 @@
       ],
       "interviewQA": [
         {
-          "q": "A job in Control-M Monitoring has been grey for 45 minutes past start time. What exact GUI buttons do you click?",
+          "q": "A job in Control-M Monitoring has been grey/blue for 45 minutes past start time. What exact GUI buttons do you click?",
           "a": "I right-click the job and choose Why (or Waiting Info) to see whether it is waiting on a missing Event/Condition, a Lock/Resource Pool slot, a Host/Agent being offline, a Time window, or a manual Hold/Confirm. Then I open Neighborhood to check which upstream predecessor is delayed or Ended Not OK."
         },
         {
@@ -3884,7 +3884,7 @@
       "title": "Endevor Hierarchy & Promotion Map",
       "summary": "Broadcom Endevor governs mainframe source through a strict 5-level location path and promotion lifecycle.",
       "bullets": [
-        "5-level path: Environment → System → Subsystem → Type → Stage (Stage 1 or Stage 2 inside each Env).",
+        "5-level path: Environment → Stage (1 or 2) → System → Subsystem → Type.",
         "Example path: DEV (1→2) → QA (1→2) → UAT → PROD (Stage 2 = authoritative production).",
         "Promotion Map enforces valid upward hops automatically—developers cannot skip QA straight into PROD.",
         "Types group artifacts: COBOL, COPY, JCL, PROC, DB2BND, LOAD."
@@ -3896,11 +3896,11 @@
         }
       ],
       "tip": "Always check which Stage holds the live copy before starting edits—Stage 1 holds active work; Stage 2 holds promoted stable code.",
-      "howItWorks": "Think of Endevor's 5-level path (Env → Sys → Sub → Type → Stage) as a strict one-way assembly line into production. Every Environment has Stage 1 (active work / intake) and Stage 2 (promoted stable baseline). Because the Promotion Map enforces exact upward hops (DEV → TEST → PROD), nobody can accidentally bypass QA testing and push untested COBOL straight to PROD.",
+      "howItWorks": "Think of Endevor's 5-level path (Env → Stage → Sys → Sub → Type) as a strict one-way assembly line into production. Every Environment has Stage 1 (active work / intake) and Stage 2 (promoted stable baseline). Because the Promotion Map enforces exact upward hops (DEV → TEST → PROD), nobody can accidentally bypass QA testing and push untested COBOL straight to PROD.",
       "interviewQA": [
         {
           "q": "What are the 5 hierarchy levels in Endevor and what is the difference between Stage 1 and Stage 2?",
-          "a": "Environment → System → Subsystem → Type → Stage. Within each Environment, Stage 1 holds active incoming/development changes (entry point), while Stage 2 holds promoted, verified code ready to feed the next Environment (PROD Stage 2 is the gold baseline)."
+          "a": "Environment → Stage → System → Subsystem → Type. Within each Environment, Stage 1 holds active incoming/development changes (entry point), while Stage 2 holds promoted, verified code ready to feed the next Environment (PROD Stage 2 is the gold baseline)."
         }
       ]
     },
@@ -3940,7 +3940,7 @@
       "bullets": [
         "3 processor types: GENERATE (compile/link/bind), MOVE (promote outputs or copy), DELETE (clean artifacts).",
         "Processor Groups bind an element to the right recipe (e.g., COBDB2 vs COBBAT vs COBCICS).",
-        "CONWRITE expands element + COPY members into temp datasets; NDVRRC1 runs Endevor utilities in batch.",
+        "CONWRITE expands element + COPY members into temp datasets; NDVRC1 runs Endevor utilities in batch.",
         "Symbolics (&C1ELEMENT, &C1EN, &C1STGNUM, &C1CCID) keep one processor reusable across every environment.",
         "Generate processors commonly run the Xpediter/Abend-AID language processor (writing a synced DDIO / SLS member) right alongside compile + link so TEST/QA loads are immediately debuggable."
       ],
@@ -3951,7 +3951,7 @@
         }
       ],
       "tip": "FOOTPRNT=CREATE writes a tamper-proof birth certificate directly inside the compiled load module.",
-      "howItWorks": "Unlike ad-hoc developer compile JCL where everyone accidentally uses different compiler flags, Endevor Processors centralize the build recipe per Processor Group (COBDB2, COBCICS, COBBAT). Using symbolics (&C1ELEMENT, &C1EN, &C1CCID) means one audited processor guarantees identical compile, binder, Db2 BIND, and footprinting across every environment! In mature mainframe shops, the Endevor Generate processor also invokes the BMC/Compuware Xpediter language processor (or saves COBOL TEST(NOHOOK,SEPARATE) SYSDEBUG side files) into a matching DDIO/SLS dataset so developers never hit \"Source unavailable\" in Xpediter/TSO or Xpediter/CICS.",
+      "howItWorks": "Unlike ad-hoc developer compile JCL where everyone accidentally uses different compiler flags, Endevor Processors centralize the build recipe per Processor Group (COBDB2, COBCICS, COBBAT). Using symbolics (&C1ELEMENT, &C1EN, &C1CCID) means one audited processor guarantees identical compile, binder, Db2 BIND, and footprinting across every environment! In mature mainframe shops, the Endevor Generate processor also invokes the BMC/Compuware Xpediter language processor (or saves COBOL TEST(SEPARATE,SOURCE) SYSDEBUG side files) into a matching DDIO/SLS dataset so developers never hit \"Source unavailable\" in Xpediter/TSO or Xpediter/CICS.",
       "interviewQA": [
         {
           "q": "What are the 3 types of Endevor processors and what does FOOTPRNT=CREATE do?",
@@ -3974,11 +3974,11 @@
       "syntax": [
         {
           "label": "Endevor Package Flow",
-          "code": "CREATE (add SCL) -> CAST (validate & freeze)\n  -> APPROVE (CAB/lead) -> EXECUTE (promote + build)\n  -> COMMIT (lock history)  [or BACKOUT if prod fails!]"
+          "code": "CREATE (add SCL) -> CAST (validate & freeze)\n  -> APPROVE (CAB/lead) -> EXECUTE (promote + build)\n  -> COMMIT (locks history — BACKOUT is unavailable AFTER COMMIT!)"
         }
       ],
       "tip": "Always RESET or DELETE an aborted package cleanly—stale frozen packages keep locks on elements!",
-      "howItWorks": "Single-element moves break releases when a copybook, 3 COBOL programs, and a Db2 BIND must land TOGETHER atomically. Packages bundle all actions into one unit: CAST freezes the SCL, runs integrity/sync checks, locks elements, and attaches required approvers; EXECUTE applies them atomically; BACKOUT reverses load/DBRM outputs instantaneously if an outage hits right after install!",
+      "howItWorks": "Single-element moves break releases when a copybook, 3 COBOL programs, and a Db2 BIND must land TOGETHER atomically. Packages bundle all actions into one unit: CAST freezes the SCL, runs integrity/sync checks, locks elements, and attaches required approvers; EXECUTE applies them atomically; BACKOUT (only BEFORE COMMIT!) reverses load/DBRM outputs cleanly if an outage hits right after install!",
       "interviewQA": [
         {
           "q": "What happens during Endevor CAST, and contrast BACKOUT vs BACKIN.",
@@ -3990,33 +3990,33 @@
       "id": "scm-n5",
       "moduleId": "scm",
       "subtopic": "3 · Endevor Audit",
-      "title": "Footprinting, ACM/ACMQ & C1G0265W Sync Guard",
+      "title": "Footprinting, ACM/ACMQ & SMGR116E Sync Guard",
       "summary": "Prevent surprise S0C4/S0C7 copybook dominoes and overwritten hotfixes using Endevor's dependency engine.",
       "bullets": [
         "Footprint stamps exact Env/Sys/Sub/Type/Stage/VV.LL/CCID/timestamp directly into every load module and DBRM.",
         "ACM (Automated Configuration Manager) tracks \"element X uses copybook Y\"; ACMQ queries \"what uses copybook Y?\".",
-        "C1G0265W sync warning means a newer version already exists higher up the map than your base copy!",
-        "Fix C1G0265W by retrieving the latest upstream version, merging both changes, then re-generating—never force past it."
+        "SMGR116E sync warning means a newer version already exists higher up the map than your base copy!",
+        "Fix SMGR116E by retrieving the latest upstream version, merging both changes, then re-generating—never force past it."
       ],
       "syntax": [
         {
-          "label": "Never Bypass C1G0265W — Merge First",
+          "label": "Never Bypass SMGR116E — Merge First",
           "code": "* Check upstream version -> compare -> merge both edits:\nRETRIEVE ELEMENT 'PAYCALC' FROM ENV 'PROD' STAGE 2\n  TO DSNAME 'DEV.MERGE.SRC'\n* Merge -> UPDATE -> GENERATE -> CAST -> APPROVE -> EXECUTE"
         }
       ],
       "pitfalls": [
         {
-          "code": "C1G0265W",
+          "code": "SMGR116E",
           "name": "Element Out-of-Sync",
           "detail": "Skipping sync check silently wipes out a teammate's production hotfix!",
           "severity": "error"
         }
       ],
       "tip": "Always run ACMQ on any edited copybook before casting a package.",
-      "howItWorks": "Two features save release nights: (1) ACM/ACMQ records every input component (copybooks, subprograms, DBRMs) consumed during GENERATE—querying ACMQ reveals every caller affected by a copybook edit! (2) C1G0265W fires when your DEV base version lags behind a newer emergency fix already sitting higher up the map (e.g., PROD Stage 2). Forcing past it silently erases the prod hotfix!",
+      "howItWorks": "Two features save release nights: (1) ACM/ACMQ records every input component (copybooks, subprograms, DBRMs) consumed during GENERATE—querying ACMQ reveals every caller affected by a copybook edit! (2) SMGR116E fires when your DEV base version lags behind a newer emergency fix already sitting higher up the map (e.g., PROD Stage 2). Forcing past it silently erases the prod hotfix!",
       "interviewQA": [
         {
-          "q": "You get C1G0265W during Endevor promotion—how do you resolve it properly?",
+          "q": "You get SMGR116E during Endevor promotion—how do you resolve it properly?",
           "a": "Never force/bypass it! Retrieve the newer upstream version (e.g., PROD Stage 2), compare/merge both sets of changes cleanly, UPDATE + GENERATE in DEV, re-test, and re-CAST the package."
         }
       ]
@@ -4036,7 +4036,7 @@
       "syntax": [
         {
           "label": "Zowe CLI Endevor Automation Example",
-          "code": "zowe endevor retrieve element PAYCALC --env DEV --stg 1\nzowe endevor generate element PAYCALC --env DEV --stg 1 --ccid CHG00421\nzowe endevor cast package PKG202612"
+          "code": "zowe endevor retrieve element PAYCALC --env DEV --sn 1\nzowe endevor generate element PAYCALC --env DEV --sn 1 --ccid CHG00421\nzowe endevor cast package PKG202612"
         }
       ],
       "tip": "Use --override-signout in CI/CD service accounts only when strictly gated by protected Git branches.",
@@ -4145,7 +4145,7 @@
       "title": "REVERT vs BACKOUT, CMN* Skeletons & REST",
       "summary": "Know which rollback button fits the package state, and automate ChangeMan via skeletons and APIs.",
       "bullets": [
-        "REVERT unlocks a FROZEN package that has NOT yet been installed (so you can fix and re-audit/re-freeze).",
+        "REVERT returns a FROZEN/uninstalled (or backed-out) package from BAK to DEV (so you can fix and re-audit/re-freeze).",
         "BACKOUT restores production from Backup libraries for a package that IS ALREADY installed.",
         "CMN* skeletons (ISPF file tailoring) generate compile/link/bind JCL behind the scenes during Stage & Install.",
         "ZMF REST / XML Services expose package create, stage, audit, approve, and query to CI/CD & ServiceNow."
@@ -4161,7 +4161,7 @@
       "interviewQA": [
         {
           "q": "What is the exact difference between REVERT and BACKOUT in ChangeMan ZMF?",
-          "a": "REVERT unlocks a frozen package BEFORE it installs (so you can edit, re-stage, re-audit, and re-freeze). BACKOUT rolls back a package that is ALREADY installed into production by restoring the pre-install Backup libraries."
+          "a": "REVERT moves a frozen uninstalled package (or a backed-out package) back to DEV for editing (so you can edit, re-stage, re-audit, and re-freeze). BACKOUT rolls back a package that is ALREADY installed into production by restoring the pre-install Backup libraries."
         }
       ]
     },
@@ -4175,7 +4175,7 @@
         "1. Sync check: confirm you pulled the latest Baseline/PROD Stage 2 copy (no stale edit!).",
         "2. Impact scan: run ACMQ (Endevor) or Impact Analysis (ChangeMan) on every modified CPY or subprogram.",
         "3. Complete bundle: include all impacted COB + LOD + DBR binds in one package with matching CCID/Ticket.",
-        "4. Clean audit/cast: zero unresolved C1G0265W or SYNCH errors before Freeze/Approve.",
+        "4. Clean audit/cast: zero unresolved SMGR116E or SYNCH errors before Freeze/Approve.",
         "5. Rollback ready: document exact BACKOUT command + any Db2 data fix or scheduler HOLD needed."
       ],
       "syntax": [
@@ -4189,7 +4189,7 @@
       "interviewQA": [
         {
           "q": "You need to lengthen a field inside a shared copybook used by 12 programs—walk through your safe release plan.",
-          "a": "First merge against the latest prod baseline (no stale edits). Run ACMQ / Impact Analysis to identify all 12 dependent programs (plus JCL LRECL changes if file-mapped!). Bundle copybook + all 12 recompiles + matching Db2 binds in one single package, regression test end-to-end, verify zero C1G0265W/SYNCH errors, freeze/approve, and confirm the BACKOUT plan + any data-conversion steps."
+          "a": "First merge against the latest prod baseline (no stale edits). Run ACMQ / Impact Analysis to identify all 12 dependent programs (plus JCL LRECL changes if file-mapped!). Bundle copybook + all 12 recompiles + matching Db2 binds in one single package, regression test end-to-end, verify zero SMGR116E/SYNCH errors, freeze/approve, and confirm the BACKOUT plan + any data-conversion steps."
         }
       ]
     },
@@ -4209,15 +4209,15 @@
       "syntax": [
         {
           "label": "Quick Concept Equivalence",
-          "code": "Endevor                  ChangeMan ZMF\n-----------------------  -------------------------\nEnv/Stage 1 -> Stage 2   Staging -> Promotion -> Base\nCAST                     AUDIT + FREEZE\nACM / ACMQ               Impact Analysis\nC1G0265W                 SYNCH Audit Error\nProcessors               CMN* Skeletons\nBACKOUT (post-install)   REVERT (pre) / BACKOUT (post)"
+          "code": "Endevor                  ChangeMan ZMF\n-----------------------  -------------------------\nEnv/Stage 1 -> Stage 2   Staging -> Promotion -> Base\nCAST                     AUDIT + FREEZE\nACM / ACMQ               Impact Analysis\nSMGR116E                 SYNCH Audit Error\nProcessors               CMN* Skeletons\nBACKOUT (post-install)   REVERT (pre) / BACKOUT (post)"
         }
       ],
       "tip": "Different terminology, identical goal: traceability, dependency safety, reproducible builds, and 1-click rollback.",
       "howItWorks": "Endevor and ChangeMan ZMF look different on ISPF screens, yet implement the exact same governance pillars: isolated dev work, dependency tracking, immutable builds with audit stamps, approval gates, and instant rollback.",
       "interviewQA": [
         {
-          "q": "Translate Endevor CAST, ACMQ, Processors, and C1G0265W into ChangeMan ZMF terms.",
-          "a": "CAST → AUDIT + FREEZE. ACMQ → Impact Analysis. Processors → CMN* Skeletons. C1G0265W (out-of-sync) → SYNCH Audit Error."
+          "q": "Translate Endevor CAST, ACMQ, Processors, and SMGR116E into ChangeMan ZMF terms.",
+          "a": "CAST → AUDIT + FREEZE. ACMQ → Impact Analysis. Processors → CMN* Skeletons. SMGR116E (out-of-sync) → SYNCH Audit Error."
         }
       ]
     },
@@ -4276,7 +4276,7 @@
       "syntax": [
         {
           "label": "Equality Traps + Production Error Handler",
-          "code": "/* REXX */\nSIGNAL ON NOVALUE NAME TRAP_ERR\nSIGNAL ON SYNTAX  NAME TRAP_ERR\nSAY (' 05 ' = '5')     /* 1 (numeric compare!) */\nSAY (' 05 ' == '5')    /* 0 (strict string compare!) */\nSAY (17 % 5) (17 // 5) /* 3 and 2 */\nEXIT 0\n\nTRAP_ERR:\n  SAY 'REXX TRAP' CONDITION('C') 'AT LINE' SIGL ':' SOURCELINE(SIGL)\n  SAY 'RC=' || RC ERRORTEXT(RC)\n  EXIT 12"
+          "code": "/* REXX */\nSIGNAL ON NOVALUE NAME TRAP_ERR\nSIGNAL ON SYNTAX  NAME TRAP_ERR\nSAY (' 05 ' = '5')     /* 1 (numeric compare!) */\nSAY (' 05 ' == '5')    /* 0 (strict string compare!) */\nSAY (17 % 5) (17 // 5) /* 3 and 2 */\nEXIT 0\n\nTRAP_ERR:\n  SAY 'REXX TRAP' CONDITION('C') 'AT LINE' SIGL ':' SOURCELINE(SIGL)\n  IF CONDITION('C') == 'SYNTAX' THEN SAY 'RC='RC ERRORTEXT(RC)\n  ELSE SAY 'VAR/DESC=' CONDITION('D')\n  EXIT 12"
         }
       ],
       "interviewQA": [
@@ -4320,24 +4320,24 @@
       "subtopic": "2 · Flow & Strings",
       "title": "String & Word Manipulation Functions",
       "summary": "Slice, pad, replace, and tokenize blank-delimited words in one line without looping character by character.",
-      "howItWorks": "REXX shines at text processing because it provides two rich function families: character functions (1-indexed!) and blank-delimited word functions. Character functions include SUBSTR(s,start,len,pad), POS(needle,haystack), LASTPOS, STRIP(s,\"B\"/\"L\"/\"T\"), SPACE(s,n) (normalizes runs of spaces!), TRANSLATE(s,out,in) (ideal for uppercasing or swapping delimiters), and CHANGESTR(old,s,new). Word functions treat whitespace-separated tokens effortlessly: WORDS(s) counts tokens, WORD(s,n) picks the nth token, SUBWORD(s,n,len) slices words, WORDPOS locates a phrase, and DELWORD removes tokens—making JCL/SDSF report parsing effortless!",
+      "howItWorks": "REXX shines at text processing because it provides two rich function families: character functions (1-indexed!) and blank-delimited word functions. Character functions include SUBSTR(s,start,len,pad), POS(needle,haystack), LASTPOS, STRIP(s,\"B\"/\"L\"/\"T\"), SPACE(s,n) (normalizes runs of spaces!), TRANSLATE(s,out,in) (ideal for uppercasing or swapping delimiters), and custom PARSE/POS replace loops (CHANGESTR is NOT built-in on z/OS TSO/E REXX!). Word functions treat whitespace-separated tokens effortlessly: WORDS(s) counts tokens, WORD(s,n) picks the nth token, SUBWORD(s,n,len) slices words, WORDPOS locates a phrase, and DELWORD removes tokens—making JCL/SDSF report parsing effortless!",
       "bullets": [
         "All string positions in REXX are 1-indexed (first character is position 1, NOT 0!).",
         "STRIP(s, \"B\"|\"L\"|\"T\", char) trims both/leading/trailing chars; SPACE(s, 1) collapses multiple blanks cleanly.",
         "TRANSLATE(str) with 1 arg uppercases the string; TRANSLATE(str, \" \", \",\") turns commas into spaces.",
-        "CHANGESTR(old, str, new) replaces all occurrences globally; LEFT/RIGHT/CENTER pad or truncate to exact column widths.",
+        "z/OS TSO/E REXX lacks built-in CHANGESTR (ANSI/ooRexx only—Error 43 if called!); emulate with a PARSE VAR + POS loop; LEFT/RIGHT/CENTER pad or truncate to exact column widths.",
         "Word helpers (WORDS, WORD, SUBWORD, WORDPOS, DELWORD) parse space-delimited DSN lists and SDSF output cleanly."
       ],
       "syntax": [
         {
           "label": "Fast String & Word Helpers",
-          "code": "/* REXX */\nline = '  PAYDLY01   JOB   RC=0004   ENDED  '\nclean = SPACE(STRIP(line), 1)          /* 'PAYDLY01 JOB RC=0004 ENDED' */\nSAY 'Words:' WORDS(clean) 'Job:' WORD(clean, 1)\nrcTok = WORD(clean, WORDPOS('RC=0004', clean))\ndsn   = CHANGESTR('DEV.', 'DEV.PAY.MASTER', 'PROD.')\npadded = RIGHT(42, 6, '0')             /* '000042' */\nSAY rcTok dsn padded"
+          "code": "/* REXX */\nline = '  PAYDLY01   JOB   RC=0004   ENDED  '\nclean = SPACE(STRIP(line), 1)          /* 'PAYDLY01 JOB RC=0004 ENDED' */\nSAY 'Words:' WORDS(clean) 'Job:' WORD(clean, 1)\nrcTok = WORD(clean, WORDPOS('RC=0004', clean))\n/* Emulate CHANGESTR (not built-in on TSO/E REXX!): */\ndsn = 'DEV.PAY.MASTER'\nDO WHILE POS('DEV.', dsn) > 0\n  PARSE VAR dsn p 'DEV.' r; dsn = p || 'PROD.' || r\nEND\npadded = RIGHT(42, 6, '0')             /* '000042' */\nSAY rcTok dsn padded"
         }
       ],
       "interviewQA": [
         {
           "q": "How do you replace all occurrences of a substring in REXX, and how do you uppercase a variable?",
-          "a": "Use CHANGESTR(old, text, new) to replace every occurrence cleanly without looping. To uppercase a string (compatible across all REXX levels), use TRANSLATE(text) with one argument—or PARSE UPPER VAR text text."
+          "a": "Standard z/OS TSO/E REXX does NOT include CHANGESTR natively (calling it triggers Error 43 / IRX0043I)—write a small PARSE VAR + POS helper subroutine instead. To uppercase a string (compatible across all REXX levels), use TRANSLATE(text) with one argument—or PARSE UPPER VAR text text."
         }
       ],
       "tip": "Use LEFT(val, 20) and RIGHT(num, 8, \"0\") to build fixed-width 80-byte JCL cards or report tables in seconds!"
@@ -4384,7 +4384,7 @@
       "subtopic": "3 · PARSE & Stem",
       "title": "Stem Variables & Compound Arrays (stem.0)",
       "summary": "Build indexed arrays, lookup hash maps, and multi-key structures using REXX compound stems cleanly.",
-      "howItWorks": "REXX has no formal array or dictionary keyword—instead, it uses compound (stem) variables written stem.tail! Assigning a default (totals. = 0) initializes EVERY possible future key in one line—so totals.key = totals.key + amt works instantly without checking existence! By convention, stem.0 holds the item count for indexed lists populated by EXECIO or OUTTRAP. Watch the #1 tail gotcha: REXX does NOT preserve literal case in tails—writing map.\"abc\" works, whereas map.abc evaluates variable ABC (not the literal \"abc\"!). And remember to pass the trailing dot (EXPOSE rec.) when exposing a stem to a PROCEDURE subroutine.",
+      "howItWorks": "REXX has no formal array or dictionary keyword—instead, it uses compound (stem) variables written stem.tail! Assigning a default (totals. = 0) initializes EVERY possible future key in one line—so totals.key = totals.key + amt works instantly without checking existence! By convention, stem.0 holds the item count for indexed lists populated by EXECIO or OUTTRAP. Watch the #1 tail gotcha: REXX does NOT preserve literal case in tails—writing map.\"abc\" is a SYNTAX ERROR—assign k = 'abc'; map.k = 10 (or use VALUE()), because map.abc evaluates variable ABC (not the literal \"abc\"!). And remember to pass the trailing dot (EXPOSE rec.) when exposing a stem to a PROCEDURE subroutine.",
       "bullets": [
         "Initialize all future keys in one shot: count. = 0 or table. = \"\" (never loop to zero out!).",
         "Convention: stem.0 stores the number of rows (set automatically by EXECIO ... STEM and OUTTRAP!).",
@@ -4466,7 +4466,7 @@
       "subtopic": "5 · TSO, I/O & ISPF",
       "title": "ADDRESS TSO, ALLOC/FREE, EXECIO & OUTTRAP",
       "summary": "Read and write datasets cleanly into stems, capture TSO command output without spool clutter, and always free DDs.",
-      "howItWorks": "REXX talks to z/OS subsystems via ADDRESS host-environment commands. ADDRESS TSO executes ALLOCATE, FREE, DELETE, and LISTDS; wrapping calls with OUTTRAP(\"out.\") redirects printed command output straight into stem out.1..out.0 instead of flashing on the screen! For dataset I/O, EXECIO runs under ADDRESS MVS: \"EXECIO * DISKR dd (STEM rec. FINIS\" reads an entire file into rec.1..rec.0 in one blazing burst and closes the file. Always issue EXECIO ... (FINIS and ADDRESS TSO \"FREE FI(dd)\" in cleanup—leaving DDs allocated triggers IKJ56246I (\"FILE IN USE\") on reruns and locks datasets via ENQ!",
+      "howItWorks": "REXX talks to z/OS subsystems via ADDRESS host-environment commands. ADDRESS TSO executes ALLOCATE, FREE, DELETE, and LISTDS; wrapping calls with OUTTRAP(\"out.\") redirects printed command output straight into stem out.1..out.0 instead of flashing on the screen! For dataset I/O, EXECIO runs under ADDRESS MVS: \"EXECIO * DISKR dd (STEM rec. FINIS\" reads an entire file into rec.1..rec.0 in one blazing burst and closes the file. Always issue EXECIO ... (FINIS and ADDRESS TSO \"FREE FI(dd)\" in cleanup—leaving DDs allocated triggers IKJ56246I (\"FILE IN USE\") on subsequent ALLOCs inside the same TSO session (use FREE FI(dd) or REUSE; cross-job ENQ is IKJ56225I)!",
       "bullets": [
         "ALLOC FI(INDD) DA('PROD.IN') SHR REUSE binds a DD; FREE FI(INDD) releases the ENQ cleanly at the end.",
         "EXECIO * DISKR INDD (STEM rec. FINIS reads all rows into rec.1..rec.0; EXECIO rec.0 DISKW OUTDD (STEM rec. FINIS writes them all.",
@@ -4483,7 +4483,7 @@
         {
           "code": "IKJ56246I",
           "name": "DD Already Allocated / ENQ Held",
-          "detail": "Forgetting (FINIS or FREE FI(dd) leaves the file open and allocated across interactive TSO runs, failing subsequent ALLOC or batch jobs.",
+          "detail": "IKJ56246I means the DDname is already allocated inside this TSO session—use FREE FI(dd) or ALLOC ... REUSE. (Cross-job dataset ENQ contention is IKJ56225I.)",
           "severity": "error"
         }
       ],
@@ -4511,7 +4511,7 @@
       "syntax": [
         {
           "label": "ISPF Edit Macro: Standardize MSGCLASS & Stamp Comment",
-          "code": "/* REXX - Save in SYSEXEC as FIXMSG, invoke inside ISPF Edit */\nADDRESS ISREDIT\n\"MACRO\"\n\"CHANGE 'MSGCLASS=A' 'MSGCLASS=X' ALL\"\n\"CHANGE 'CLASS=B'    'CLASS=A'    ALL\"\n\"LINE_AFTER 1 = '//* STANDARDIZED BY FIXMSG ON \" DATE('S\") \"'\"\n\"SAVE\"\nEXIT 0"
+          "code": "/* REXX - Save in SYSEXEC as FIXMSG, invoke inside ISPF Edit */\nADDRESS ISREDIT\n\"MACRO\"\n\"CHANGE 'MSGCLASS=A' 'MSGCLASS=X' ALL\"\n\"CHANGE 'CLASS=B'    'CLASS=A'    ALL\"\nhdr = '//* STANDARDIZED BY FIXMSG ON' DATE('S')\n\"LINE_AFTER 1 = (hdr)\"\n\"SAVE\"\nEXIT 0"
         },
         {
           "label": "Iterate Every PDS Member With ISPEXEC LMMLIST",
@@ -4548,7 +4548,7 @@
       "interviewQA": [
         {
           "q": "When running REXX in batch JCL, why would you choose IKJEFT1B over IRXJCL or IKJEFT01?",
-          "a": "IRXJCL has no TSO environment, so TSO commands like ALLOC, FREE, SYSDSN, and LISTDSI fail under it. IKJEFT01 provides TSO, but ignores non-zero command RCs and returns step RC=0 silently. IKJEFT1B gives you full TSO services AND propagates the failing REXX EXIT code cleanly to the JCL step."
+          "a": "IRXJCL has no TSO environment, so TSO commands like ALLOC, FREE, SYSDSN, and LISTDSI fail under it. IKJEFT01 provides TSO, but returns only the LAST command RC, silently masking earlier failures. IKJEFT1B gives you full TSO services AND propagates the failing REXX EXIT code cleanly to the JCL step."
         }
       ],
       "tip": "DSNREXX is awesome for read-only ops audits and counts—keep heavy high-volume ETL in compiled COBOL-Db2 or LOAD/UNLOAD."
@@ -4597,7 +4597,7 @@
       "tag": "COND",
       "source": "syllabus",
       "front": "How does COND=(4,LT) behave on a JCL EXEC step?",
-      "back": "It skips the step if 4 < previous_step_RC is TRUE (i.e., if a previous step returned RC > 4)."
+      "back": "It skips the step if 4 < previous_step_RC is TRUE (i.e., if ANY prior step returned RC > 4; omitting .stepname checks all prior steps, and STEP COND= never overrides JOB COND=)."
     },
     {
       "id": "jcl-f5",
@@ -4606,7 +4606,7 @@
       "tag": "JES",
       "source": "deep-dive",
       "front": "What are the 6 phases of a z/OS batch job lifecycle?",
-      "back": "Input (reader/converter) -> Conversion -> Execution -> Output -> Hardcopy -> Purge."
+      "back": "Input (reader) -> Conversion (note: JES2 is standard; JES3 removed in z/OS 3.1) -> Execution -> Output -> Hardcopy -> Purge."
     },
     {
       "id": "jcl-f16",
@@ -4822,7 +4822,7 @@
       "tag": "ABEND",
       "source": "syllabus",
       "front": "What is the difference between SB37, SD37, and SE37 space abends?",
-      "back": "SB37 occurs when secondary allocation is needed but not coded or no space on volume; SD37 occurs when no secondary allocation was specified and primary filled; SE37 occurs when max extents (16 on primary volume or 123 total) are exhausted."
+      "back": "SB37 occurs when the volume has no free space (or max volumes reached); SD37 occurs when NO secondary allocation was coded and primary filled; SE37 occurs when max 16 extents on a volume are exhausted (123 applies to VSAM/extended-format/PDSE). Full PDS directory is SB14-0C."
     },
     {
       "id": "jcl-f13",
@@ -4849,7 +4849,7 @@
       "tag": "IKJEFT1B",
       "source": "deep-dive",
       "front": "What is the practical difference between IKJEFT01, IKJEFT1A, and IKJEFT1B in batch?",
-      "back": "IKJEFT01 ignores non-zero command RCs and keeps executing; IKJEFT1A stops on abends; IKJEFT1B stops on non-zero command RCs AND propagates that exact RC to the JCL step (preferred for PROD)."
+      "back": "IKJEFT01 continues on error and returns the LAST command RC; IKJEFT1A stops on abends and non-zero program/REXX/CLIST RCs; IKJEFT1B stops on any non-zero command RC AND propagates it to the JCL step (preferred for PROD)."
     },
     {
       "id": "jcl-f30",
@@ -4912,7 +4912,7 @@
       "tag": "COMP-3",
       "source": "syllabus",
       "front": "How many bytes does PIC S9(5)V99 COMP-3 take, and how is the sign stored?",
-      "back": "It has 7 digits (5 + 2) and occupies 4 bytes ((7 + 1) / 2 = 4). The first 7 nibbles hold the 7 digits and the rightmost nibble holds the sign (C positive/unsigned, D negative)."
+      "back": "It has 7 digits (5 + 2) and occupies 4 bytes ((7 + 1) / 2 = 4). The first 7 nibbles hold the 7 digits and the rightmost nibble holds the sign (C positive, D negative, F unsigned)."
     },
     {
       "id": "cobol-f6",
@@ -5092,7 +5092,7 @@
       "tag": "File Status",
       "source": "deep-dive",
       "front": "What do COBOL File Status codes 21, 43, 93, 96, and 97 mean?",
-      "back": "21: VSAM sequence error; 43: REWRITE/DELETE without prior READ; 93: resource locked by another job/region; 96: missing DD card; 97: implicit VSAM VERIFY succeeded on OPEN."
+      "back": "21: VSAM sequence error; 43: sequential REWRITE/DELETE without prior READ; 93: resource locked by another job/region; 96: missing DD card (VSAM or QSAM with CBLQDA(OFF)); 97: implicit VSAM VERIFY succeeded on OPEN."
     },
     {
       "id": "cobol-f28",
@@ -5271,8 +5271,8 @@
       "subtopic": "3 · Build & BIND",
       "tag": "BIND",
       "source": "deep-dive",
-      "front": "How does VERSION(AUTO) on BIND PACKAGE enable zero-downtime deployments?",
-      "back": "It embeds the precompile timestamp as the package version so both old and new load modules coexist cleanly without triggering SQLCODE -818."
+      "front": "Which build step sets VERSION(AUTO), and how does it enable zero-downtime deployments?",
+      "back": "It It is a PRECOMPILER (DSNHPC) / SQL coprocessor option (NOT BIND PACKAGE) that embeds the precompile timestamp as the package version so both old and new load modules coexist cleanly without triggering SQLCODE -818."
     },
     {
       "id": "db2-f24",
@@ -5704,7 +5704,7 @@
       "tag": "CA 7",
       "source": "deep-dive",
       "front": "What do CA 7 panels DB.3, DB.4, DB.6, and DB.10 manage?",
-      "back": "DB.3: requirements/dependencies; DB.4: dataset triggers; DB.6: job prose/runbook docs; DB.10: JCL overrides/maintenance."
+      "back": "DB.2.6: dataset triggers; DB.3: requirements/dependencies; DB.4: prose/docs; DB.6: dataset definitions; DB.7: JCL maintenance; DB.10: XPJOB definitions."
     },
     {
       "id": "sched-f18",
@@ -5857,7 +5857,7 @@
       "tag": "Control-M GUI",
       "source": "deep-dive",
       "front": "In modern Control-M Web GUI, what are In/Out Conditions, Control Resources, and Quantitative Resources called?",
-      "back": "In/Out Conditions -> Events (Wait For Events / Events to Add/Delete in Prerequisites tab); Control Resources -> Lock Resources; Quantitative Resources -> Resource Pools (Actions tab)."
+      "back": "Prerequisites tab: Wait For Events, Lock Resources (Control), Resource Pools (Quantitative). Actions tab: Events to Add / Events to Delete."
     },
     {
       "id": "sched-f29",
@@ -5937,7 +5937,7 @@
       "subtopic": "6 · Runbook & Map",
       "tag": "CA 7",
       "source": "deep-dive",
-      "front": "What does SCHID (001–255) let a CA 7 job do?",
+      "front": "What does SCHID (001–999 in r12+) let a CA 7 job do?",
       "back": "Define variant behavior for the same job name (e.g., daily SCHID=001 vs month-end SCHID=002) with different schedules, triggers, or overrides."
     },
     {
@@ -5955,7 +5955,7 @@
       "subtopic": "1 · Endevor Core",
       "tag": "Endevor",
       "source": "deep-dive",
-      "front": "What does the Endevor Map define across Stages and Environments?",
+      "front": "What does the Endevor Map define across Environments and Stages (Env -> Stage -> Sys -> Sub -> Type)?",
       "back": "The search and promotion path Endevor traverses when locating, retrieving, or moving elements across stages (e.g., DEV 1→2 → TEST → PROD)."
     },
     {
@@ -5974,7 +5974,7 @@
       "tag": "Endevor",
       "source": "deep-dive",
       "front": "List the full Endevor package lifecycle in order.",
-      "back": "CREATE / MODIFY -> CAST -> APPROVE -> EXECUTE -> COMMIT / BACKOUT."
+      "back": "CREATE / MODIFY -> CAST -> APPROVE -> EXECUTE -> BACKOUT (if failing, before COMMIT) or COMMIT (finalizes—disables BACKOUT)."
     },
     {
       "id": "scm-f16",
@@ -6027,7 +6027,7 @@
       "subtopic": "3 · Endevor Audit",
       "tag": "Endevor",
       "source": "deep-dive",
-      "front": "What causes an Endevor C1G0265W out-of-sync warning?",
+      "front": "What causes an Endevor SMGR116E out-of-sync warning?",
       "back": "Another change updated the element further up the Endevor map after your base version—retrieve latest, merge, and re-generate instead of overriding blindly."
     },
     {
@@ -6082,7 +6082,7 @@
       "tag": "ChangeMan",
       "source": "deep-dive",
       "front": "When is REVERT used in ChangeMan ZMF?",
-      "back": "To back out a frozen/uninstalled change package before installation; post-install issues use formal backout/recovery procedures."
+      "back": "To back out a frozen uninstalled package—or a backed-out package—back from BAK to DEV for rework."
     },
     {
       "id": "scm-f10",
@@ -6181,7 +6181,7 @@
       "tag": "ChangeMan",
       "source": "deep-dive",
       "front": "Compare ChangeMan ZMF REVERT vs BACKOUT.",
-      "back": "REVERT unlocks/backs out a frozen package BEFORE installation; BACKOUT reverses an already-installed package using pre-install backup libraries."
+      "back": "BACKOUT reverses an installed package using backup libs (then REVERT returns BAK to DEV for rework); REVERT unlocks a frozen uninstalled package using pre-install backup libraries."
     },
     {
       "id": "scm-f19",
@@ -6244,7 +6244,7 @@
       "tag": "NEWCOPY",
       "source": "deep-dive",
       "front": "Difference between CEMT S PROG(x) NEWCOPY and PHASEIN?",
-      "back": "NEWCOPY refreshes the program pointer immediately (can disrupt active usage in some cases); PHASEIN safely serves in-flight tasks the old copy while new tasks immediately load the updated one."
+      "back": "NEWCOPY queues the refresh until active task RESCOUNT drops to 0 (does not disrupt active tasks); PHASEIN safely serves in-flight tasks the old copy while new tasks immediately load the updated one."
     },
     {
       "id": "cics-f5",
@@ -6289,7 +6289,7 @@
       "tag": "Containers",
       "source": "deep-dive",
       "front": "What is the max size of a CICS COMMAREA, and what modern feature replaces it?",
-      "back": "32,767 bytes (32 KB). Channels & Containers eliminate the 32 KB limit, decouple named payloads, and support CCSID conversion for CHAR data."
+      "back": "32,763 bytes (32,767 minus 4 reserved bytes; RESP2=11 if exceeded). Channels & Containers eliminate the 32 KB limit, decouple named payloads, and support CCSID conversion for CHAR data."
     },
     {
       "id": "cics-f10",
@@ -6442,7 +6442,7 @@
       "tag": "Xpediter",
       "source": "deep-dive",
       "front": "What is the difference between XPED and XPRT in Xpediter/CICS?",
-      "back": "XPED provides full source-level COBOL debugging (requires synced DDIO listing); XPRT traps/protects transactions without requiring source."
+      "back": "XPED provides full source-level COBOL debugging (requires synced DDIO listing); XPRT defaults to 2.1 Break/Abend and traps/protects transactions without requiring source."
     },
     {
       "id": "cics-f27",
@@ -6451,7 +6451,7 @@
       "tag": "Xpediter",
       "source": "deep-dive",
       "front": "How does Xpediter/CICS compare to IBM CEDF?",
-      "back": "CEDF intercepts only EXEC CICS command boundaries; Xpediter steps every COBOL source line, inspects hex memory, traps ASRA before abend, and includes File Utility (1.6) for VSAM/TSQ."
+      "back": "CEDF intercepts only EXEC CICS command boundaries; Xpediter steps every COBOL source line, inspects hex memory, traps ASRA before abend, and includes File Utility (5.1/5.2/5.3) for VSAM/TSQ."
     },
     {
       "id": "cics-f28",
@@ -6694,7 +6694,7 @@
       "tag": "I/O",
       "source": "deep-dive",
       "front": "What TSO error occurs if you forget FREE FI(dd) or (FINIS before re-allocating?",
-      "back": "IKJ56246I (file already in use / ENQ held), blocking reruns or downstream batch steps."
+      "back": "IKJ56246I (DDname already allocated in the TSO session; use FREE FI(dd) or REUSE. Cross-job dataset ENQ contention is IKJ56225I)."
     },
     {
       "id": "rexx-f25",
@@ -6765,8 +6765,8 @@
       "subtopic": "4 · Sort & Utils",
       "tag": "IEBGENER",
       "source": "deep-dive",
-      "front": "Why must IBM utility SYSIN control cards leave column 1 blank?",
-      "back": "Column 1 is reserved for an optional statement label. Writing GENERATE or COPY in column 1 causes the utility to parse the verb as a label name and fail."
+      "front": "Why must classic IEB*/IEH* utility SYSIN control cards leave column 1 blank?",
+      "back": "Column 1 is reserved for an optional statement label. Writing GENERATE or COPY in column 1 causes the utility to parse the verb as a label name and fail (note: IDCAMS and ADRDSSU DO allow column 1)."
     },
     {
       "id": "jcl-f33",
@@ -6784,7 +6784,7 @@
       "tag": "IEBCOMPR",
       "source": "deep-dive",
       "front": "What return codes does IEBCOMPR emit, and after how many diffs does it stop?",
-      "back": "RC=0 means identical datasets/PDS members; RC=8 means unequal or error. It terminates after 10 consecutive mismatches (use ISRSUPC SuperC for full diffs!)."
+      "back": "RC=0 means identical datasets/PDS members; RC=8 means unequal (PDS continues next member); RC=12 means error or 10 consecutive mismatches on sequential (TYPORG=PS) datasets (use ISRSUPC SuperC for full diffs!)."
     },
     {
       "id": "jcl-f35",
@@ -6955,7 +6955,7 @@
       "tag": "v6 Opts",
       "source": "deep-dive",
       "front": "How does PARMCHECK detect caller/callee WORKING-STORAGE overwrites?",
-      "back": "Appends a hidden X\"AA\" guard buffer after WORKING-STORAGE and checks at exit whether any CALL corrupted bytes past declared lengths."
+      "back": "Appends a hidden X\"AA\" guard buffer after WORKING-STORAGE and checks before and after EACH CALL whether any callee corrupted bytes past declared lengths."
     },
     {
       "id": "cobol-f34",
@@ -6972,8 +6972,8 @@
       "subtopic": "1 · Structure",
       "tag": "Binder",
       "source": "deep-dive",
-      "front": "Contrast compiler LIST/OFFSET options with TEST(NOHOOK,SEPARATE).",
-      "back": "OFFSET maps instruction addresses to line numbers for CEEDUMP; LIST prints full assembler; TEST(NOHOOK,SEPARATE) writes symbolic debug info into a separate SYSDEBUG file for Xpediter/Debug Tool."
+      "front": "Contrast compiler LIST/OFFSET options with TEST(SEPARATE,SOURCE).",
+      "back": "OFFSET maps instruction addresses to line numbers for CEEDUMP; LIST prints full assembler; TEST(SEPARATE,SOURCE) writes symbolic debug info into a separate SYSDEBUG file for Xpediter/Debug Tool."
     },
     {
       "id": "cobol-f36",
@@ -7000,7 +7000,7 @@
       "tag": "REDEFINES",
       "source": "deep-dive",
       "front": "State two strict rules when coding REDEFINES in COBOL.",
-      "back": "Must immediately follow the item being redefined at the same level number, and cannot redefine an item containing a VALUE clause (nor appear on 01 in FILE SECTION)."
+      "back": "Must immediately follow the item being redefined at the same level number, and you CAN redefine an item that has a VALUE clause, but you CANNOT code VALUE on the REDEFINING item (nor use REDEFINES on 01 in FILE SECTION)."
     },
     {
       "id": "cobol-f39",
@@ -7009,7 +7009,7 @@
       "tag": "Ref Mod",
       "source": "deep-dive",
       "front": "What does WS-NAME(3:5) extract, and what abend happens if length <= 0 or out of bounds?",
-      "back": "Extracts 5 bytes starting at position 3 (1-indexed). Out-of-bounds length triggers IGZ0006S / U4038 with SSRANGE or corrupts memory (S0C4) without it!"
+      "back": "Extracts 5 bytes starting at position 3 (1-indexed). Out-of-bounds length triggers IGZ0072S/0073S/0074S / U4038 with SSRANGE (IGZ0006S is subscript out of range) or corrupts memory (S0C4) without it!"
     },
     {
       "id": "cobol-f40",
@@ -7180,7 +7180,7 @@
       "tag": "CONTOKEN",
       "source": "deep-dive",
       "front": "What triggers SQLCODE -818 and how does VERSION(AUTO) prevent it?",
-      "back": "Load module precompile timestamp/CONTOKEN mismatches the bound package. VERSION(AUTO) lets multiple versions coexist cleanly in the same collection during rolling deploys."
+      "back": "Load module precompile timestamp/CONTOKEN mismatches the bound package. Precompiler option VERSION(AUTO) lets multiple timestamped versions coexist cleanly in the same collection during rolling deploys."
     },
     {
       "id": "db2-f39",
@@ -7301,11 +7301,11 @@
       "options": [
         "Columns 45-71",
         "Columns 1-2",
-        "Columns 72-80",
+        "Columns 73-80",
         "Columns 3-16"
       ],
       "correctIndex": 2,
-      "explanation": "Columns 1-71 hold the statement field, while columns 72-80 are the sequence/identification area ignored by the interpreter."
+      "explanation": "Columns 1-71 hold the statement field, column 72 is the continuation indicator (non-blank continues next line), and columns 73-80 are the ignored sequence/ID area."
     },
     {
       "id": "jcl-q11",
@@ -7447,7 +7447,7 @@
       "moduleId": "jcl",
       "subtopic": "2 · DD & Files",
       "source": "deep-dive",
-      "question": "Which DISP subparameter releases unused allocated space when a dataset closes?",
+      "question": "Which SPACE= subparameter releases unused allocated space when a dataset closes?",
       "options": [
         "RLSE",
         "PASS",
@@ -7455,7 +7455,7 @@
         "KEEP"
       ],
       "correctIndex": 0,
-      "explanation": "RLSE (coded on SPACE=) frees unused primary/secondary tracks or cylinders at CLOSE time."
+      "explanation": "RLSE (coded on SPACE=, NOT DISP=) frees unused primary/secondary tracks or cylinders at CLOSE time."
     },
     {
       "id": "jcl-q19",
@@ -7665,7 +7665,7 @@
         "S0C1"
       ],
       "correctIndex": 2,
-      "explanation": "SE37 indicates maximum extents were reached (16 on primary volume or 123 total) with no space available for further extension."
+      "explanation": "SE37 indicates maximum extents were reached (16 on a single volume; 123 applies to VSAM/extended-format/PDSE, while PDS directory full is SB14-0C) with no space available for further extension."
     },
     {
       "id": "jcl-q9",
@@ -7687,7 +7687,7 @@
       "moduleId": "jcl",
       "subtopic": "4 · Sort & Utils",
       "source": "deep-dive",
-      "question": "Which TSO-in-batch program halts immediately on a non-zero REXX/Db2 command RC and passes that RC to the JCL step?",
+      "question": "Which TSO-in-batch program halts on ANY non-zero TSO command/REXX/Db2 RC (including commands like DSN/LISTD) and returns that exact RC to the JCL step?",
       "options": [
         "IKJEFT01",
         "IKJEFT1A",
@@ -7695,7 +7695,7 @@
         "IEFBR14"
       ],
       "correctIndex": 2,
-      "explanation": "IKJEFT1B aborts remaining SYSTSIN commands on a non-zero RC and propagates it as the step return code—making it the production standard over IKJEFT01."
+      "explanation": "IKJEFT1B aborts on any non-zero command RC and propagates it as the step return code. (IKJEFT1A stops on abends and non-zero REXX/CLIST/program RCs; IKJEFT01 returns only the last command RC.)"
     },
     {
       "id": "jcl-q28",
@@ -7796,11 +7796,11 @@
       "options": [
         "They trigger S0C7 automatically",
         "They cannot store negative numbers",
-        "Binary floating-point introduces rounding drift",
+        "Floating-point (IBM HFP) introduces rounding drift",
         "They occupy 64 bytes each"
       ],
       "correctIndex": 2,
-      "explanation": "COMP-1/COMP-2 are floating-point types prone to binary rounding inaccuracies; use COMP-3 packed decimal for currency."
+      "explanation": "COMP-1/COMP-2 on z/OS are IBM HFP (hexadecimal floating-point, not exact base-10) prone to rounding drift; use COMP-3 packed decimal for currency."
     },
     {
       "id": "cobol-q16",
@@ -8085,7 +8085,7 @@
         "96"
       ],
       "correctIndex": 3,
-      "explanation": "File Status 96 signals no DD statement matches the SELECT ... ASSIGN TO ddname; 97 is implicit VSAM VERIFY OK."
+      "explanation": "File Status 96 signals no DD statement matches SELECT ... ASSIGN TO ddname (for VSAM, or QSAM under CBLQDA(OFF)); 97 is implicit VSAM VERIFY OK."
     },
     {
       "id": "cobol-q13",
@@ -8182,7 +8182,7 @@
       "moduleId": "cobol",
       "subtopic": "6 · Dumps & Errors",
       "source": "syllabus",
-      "question": "Which ABEND code occurs when dividing by zero in arithmetic without trapping it?",
+      "question": "Which ABEND code occurs when dividing by zero in packed-decimal arithmetic without trapping it?",
       "options": [
         "S0C7",
         "S0CB",
@@ -8190,7 +8190,7 @@
         "SB37"
       ],
       "correctIndex": 1,
-      "explanation": "S0CB is a decimal/fixed-point divide exception."
+      "explanation": "S0CB is a Decimal Divide exception (COMP-3 / zoned decimal). Fixed-point binary (COMP) divide by zero raises S0C9."
     },
     {
       "id": "db2-q2",
@@ -8377,7 +8377,7 @@
       "moduleId": "db2",
       "subtopic": "3 · Build & BIND",
       "source": "deep-dive",
-      "question": "Which BIND PACKAGE option preserves multiple precompile versions so old and new load modules coexist?",
+      "question": "Which precompiler (DSNHPC) / SQL coprocessor option generates a timestamped package version so old and new load modules coexist?",
       "options": [
         "VALIDATE(RUN)",
         "CURRENTDATA(YES)",
@@ -8385,7 +8385,7 @@
         "VERSION(AUTO)"
       ],
       "correctIndex": 3,
-      "explanation": "VERSION(AUTO) stores the precompile consistency token as the package version for zero-downtime rollouts."
+      "explanation": "VERSION(AUTO) is a precompiler/SQL coprocessor option (NOT a BIND PACKAGE option) that uses the precompile timestamp as the version identifier for zero-downtime rollouts (CONTOKEN is separate)."
     },
     {
       "id": "db2-q22",
@@ -9105,7 +9105,7 @@
         "DB.1"
       ],
       "correctIndex": 3,
-      "explanation": "DB.1 defines jobs; DB.2 defines schedules; DB.3 requirements; DB.4 dataset triggers; DB.10 JCL overrides."
+      "explanation": "DB.1 defines jobs; DB.2.1 schedules; DB.2.6 dataset triggers; DB.3 requirements; DB.4 prose docs; DB.6 dataset defs; DB.7 JCL maintenance; DB.10 XPJOB."
     },
     {
       "id": "sched-q11",
@@ -9132,10 +9132,10 @@
         "DB.6",
         "DB.2",
         "DB.1",
-        "DB.4"
+        "DB.2.6"
       ],
       "correctIndex": 3,
-      "explanation": "DB.4 manages dataset triggers; DB.6 stores prose/runbooks; DB.2 schedules."
+      "explanation": "DB.2.6 manages dataset triggers (SCHD,DTRG); DB.4 stores prose/documentation; DB.6 defines datasets; DB.2.1 schedules."
     },
     {
       "id": "sched-q19",
@@ -9415,12 +9415,12 @@
       "question": "Which Control-M feature computes date arithmetic inside JCL variables (e.g., yesterday's date)?",
       "options": [
         "SCAL",
-        "%%CALCDATE",
+        "%%$CALCDATE",
         "DB.4",
         "BOTHRESH"
       ],
       "correctIndex": 1,
-      "explanation": "%%CALCDATE %%$ODATE -1 computes relative business dates dynamically."
+      "explanation": "%%$CALCDATE %%$ODATE -1 computes relative business dates dynamically in Control-M for z/OS / Server."
     },
     {
       "id": "sched-q27",
@@ -9549,13 +9549,13 @@
       "source": "syllabus",
       "question": "What is the standard top-to-bottom inventory hierarchy in Broadcom Endevor?",
       "options": [
-        "Environment -> System -> Subsystem -> Type -> Stage",
+        "Environment -> Stage -> System -> Subsystem -> Type",
         "Stage -> Type -> Volume -> Queue -> Plan",
         "Database -> Tablespace -> Index -> View -> Cursor",
         "Queue Manager -> Channel -> Topic -> Alias -> DLQ"
       ],
       "correctIndex": 0,
-      "explanation": "Endevor organizes inventory by Environment, System, Subsystem, Type, and Stage."
+      "explanation": "Endevor organizes inventory by Environment, Stage (1 or 2), System, Subsystem, and Type."
     },
     {
       "id": "scm-q11",
@@ -9579,13 +9579,13 @@
       "source": "deep-dive",
       "question": "In Endevor, what return code signals a severe SCL syntax or authorization failure?",
       "options": [
-        "RC 12",
+        "RC 16",
         "RC 4",
         "RC 2",
         "RC 0"
       ],
       "correctIndex": 0,
-      "explanation": "RC=0 clean, RC=4 warning, RC=8 action/compile error, RC=12 severe SCL/auth error."
+      "explanation": "Endevor return codes: RC 0 clean, RC 4 warning, RC 8 caution, RC 12 error, RC 16 severe SCL/system/auth error."
     },
     {
       "id": "scm-q13",
@@ -9712,7 +9712,7 @@
       "moduleId": "scm",
       "subtopic": "3 · Endevor Audit",
       "source": "deep-dive",
-      "question": "What triggers an Endevor C1G0265W warning?",
+      "question": "What triggers an Endevor SMGR116E / SMGR116C message?",
       "options": [
         "DB2 deadlock",
         "MQ channel stopped",
@@ -9720,7 +9720,7 @@
         "Out-of-sync element along the promotion map"
       ],
       "correctIndex": 3,
-      "explanation": "C1G0265W flags a diverged source level—merge the latest version rather than blindly overriding."
+      "explanation": "SMGR116E/C flags a synchronization error (diverged source level along the map)—merge the latest version instead of overriding. (C1G0265I is just informational processor-group resolution.)"
     },
     {
       "id": "scm-q18",
@@ -9915,7 +9915,7 @@
         "BACKOUT"
       ],
       "correctIndex": 1,
-      "explanation": "REVERT unwinds a frozen uninstalled package; BACKOUT reverses an installed package."
+      "explanation": "REVERT returns a frozen uninstalled (or backed-out) package to DEV; BACKOUT reverses an installed package."
     },
     {
       "id": "scm-q25",
@@ -10119,13 +10119,13 @@
       "source": "deep-dive",
       "question": "What is the maximum payload size allowed in a classic CICS COMMAREA?",
       "options": [
-        "32,767 bytes",
+        "32,763 bytes",
         "4,096 bytes",
         "16 MB",
         "Unlimited"
       ],
       "correctIndex": 0,
-      "explanation": "COMMAREA is limited to 32 KB (32,767 bytes); exceeding it triggers LENGERR (AEIV)."
+      "explanation": "Classic COMMAREA max is 32,763 bytes (32,767 minus 4 bytes reserved by CICS); exceeding it triggers LENGERR (AEIV, RESP2=11)."
     },
     {
       "id": "cics-q10",
@@ -10380,7 +10380,7 @@
         "CEDF can edit VSAM records"
       ],
       "correctIndex": 1,
-      "explanation": "CEDF intercepts only EXEC CICS commands, whereas Xpediter steps COBOL source lines, traps ASRA directly, and provides File Utility (1.6)."
+      "explanation": "CEDF intercepts only EXEC CICS commands, whereas Xpediter steps COBOL source lines, traps ASRA directly, and provides File Utility (5.1/5.2/5.3)."
     },
     {
       "id": "cics-q27",
@@ -10391,11 +10391,11 @@
       "options": [
         "Menu 9.4",
         "Menu 2.1",
-        "Menu 1.6",
+        "Menu 5.1 / 5.2 / 5.3",
         "CEDA"
       ],
       "correctIndex": 2,
-      "explanation": "Xpediter/CICS option 1.6 opens File Utility for inspecting VSAM, TSQ, and TDQ data live."
+      "explanation": "Xpediter/CICS options 5.1/5.2/5.3 open File Utility for VSAM, TSQ, and TDQ (Menu 1.6 is Trap Summary; 2.L is Source Listing; 2.3 is Working-Storage)."
     },
     {
       "id": "cics-q28",
@@ -10927,7 +10927,7 @@
       "moduleId": "jcl",
       "subtopic": "4 · Sort & Utils",
       "source": "deep-dive",
-      "question": "After how many consecutive mismatches does IEBCOMPR stop and exit RC=8?",
+      "question": "After how many consecutive mismatches on a sequential (TYPORG=PS) dataset does IEBCOMPR terminate with RC=12?",
       "options": [
         "1",
         "5",
@@ -10935,14 +10935,14 @@
         "100"
       ],
       "correctIndex": 2,
-      "explanation": "IEBCOMPR halts after 10 consecutive unequal records—use SuperC (ISRSUPC) for full shifted diffs."
+      "explanation": "For sequential datasets, IEBCOMPR halts after 10 consecutive unequal records with RC=12 (PDS continues to next member with RC=8). Use SuperC (ISRSUPC) for full shifted diffs."
     },
     {
       "id": "jcl-q34",
       "moduleId": "jcl",
       "subtopic": "4 · Sort & Utils",
       "source": "deep-dive",
-      "question": "In which column can an IBM utility SYSIN verb like GENERATE or COPY NEVER begin?",
+      "question": "In which column can a classic IEB*/IEH* utility SYSIN verb like GENERATE or COPY NEVER begin?",
       "options": [
         "Column 2",
         "Column 3",
@@ -10950,7 +10950,7 @@
         "Column 1"
       ],
       "correctIndex": 3,
-      "explanation": "Column 1 is reserved for optional labels; utility commands must be indented to column 2 or later."
+      "explanation": "Column 1 is reserved for optional labels in IEB*/IEH* utilities; commands must start in column 2 or later (IDCAMS/ADRDSSU allow col 1)."
     },
     {
       "id": "jcl-q35",
@@ -10987,7 +10987,7 @@
       "moduleId": "jcl",
       "subtopic": "4 · Sort & Utils",
       "source": "deep-dive",
-      "question": "Does compressing a classic PDS with IEBCOPY resolve a full PDS directory (SE37-04)?",
+      "question": "Does compressing a classic PDS with IEBCOPY resolve a full PDS directory (SB14-0C)?",
       "options": [
         "Yes—always doubles directory blocks",
         "Yes—converts PDS to PDSE",
@@ -10995,7 +10995,7 @@
         "Only when DISP=SHR"
       ],
       "correctIndex": 2,
-      "explanation": "Compressing removes dead space between member bodies; adding directory blocks requires reallocating or migrating to PDSE."
+      "explanation": "Compressing removes dead space between member bodies only; SB14-0C (STOW RC=12, full directory) requires reallocating with more directory blocks or migrating to PDSE (SE37 is max extents)."
     },
     {
       "id": "jcl-q38",
@@ -11295,7 +11295,7 @@
         "7 bytes"
       ],
       "correctIndex": 2,
-      "explanation": "Formula: floor((digits + 1) / 2) + 1 = floor(10/2) = 5 bytes (9 digits + 1 sign nibble = 10 nibbles = 5 bytes)."
+      "explanation": "Formula: floor(digits / 2) + 1 = floor(9 / 2) + 1 = 5 bytes (9 digits + 1 sign nibble = 10 nibbles = 5 bytes)."
     },
     {
       "id": "cobol-q38",
@@ -11471,11 +11471,11 @@
       "options": [
         "JESJCL",
         "SYSUT2",
-        "CEEMSG / CEEDUMP",
+        "SYSOUT (default MSGFILE) / CEEDUMP",
         "DFHRPL"
       ],
       "correctIndex": 2,
-      "explanation": "Language Environment writes the IGZxxxx message and traceback right into CEEMSG and CEEDUMP."
+      "explanation": "Language Environment writes IGZxxxxS messages to SYSOUT by default (MSGFILE(SYSOUT)), or CEEMSG if overridden, plus traceback in CEEDUMP."
     },
     {
       "id": "cobol-q50",
@@ -11487,10 +11487,10 @@
         "KEEP",
         "STEP",
         "TRACE",
-        "PEEK var HEX"
+        "PEEKH var (or line cmd PH)"
       ],
       "correctIndex": 3,
-      "explanation": "PEEK var HEX inspects exact EBCDIC/packed bytes (such as X\"404040\" spaces causing S0C7)."
+      "explanation": "PEEKH var (or line command PH) displays raw hexadecimal EBCDIC/packed bytes (such as X\"404040\" spaces causing S0C7)."
     },
     {
       "id": "db2-q31",

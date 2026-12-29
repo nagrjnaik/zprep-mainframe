@@ -209,6 +209,21 @@ test('bundled studyContent.json covers all 8 modules with valid schema', () => {
   assert.equal(/AEIN\s*=\s*NOTFND|AEIN\s*\(13/i.test(bundleStr), false, 'AEIN must never be mapped to NOTFND');
   assert.equal(/DB\.2\.4[^"\\]{0,25}Dataset Trigger/i.test(bundleStr), false, 'CA 7 DB.2.4 is Job Triggering, not Dataset Trigger');
   assert.equal(/MQRC|MQCMIT|z\/OS Connect|IBM MQ/i.test(bundleStr), false, 'No stale MQ/API references should remain in bundle');
+  assert.equal(bundleStr.includes('C1G0265W'), false, 'C1G0265W is wrong — use SMGR116E/C (C1G0265I is informational)');
+  assert.equal(bundleStr.includes('NDVRRC1'), false, 'Endevor batch driver is NDVRC1 (single R)');
+  assert.equal(/check option!/i.test(bundleStr), false, 'No leftover draft text');
+  assert.equal(bundleStr.includes('TEST(NOHOOK'), false, 'NOHOOK was removed in Enterprise COBOL v5.1');
+  assert.equal(bundleStr.includes('OS400|ZOS'), false, 'Invalid Control-M Automation API job type');
+  assert.equal(bundleStr.includes('CLUSTERRATIOF < 85'), false, 'CLUSTERRATIOF uses 0.0-1.0 scale (< 0.85)');
+  assert.equal(bundleStr.includes('map."abc"'), false, 'Quoted literal tail map."abc" is a REXX syntax error');
+  assert.equal(bundleStr.includes('CA11=YES'), false, 'CA 7 RESTART uses START=, not CA11=YES');
+  const cicsJson = JSON.stringify([
+    ...raw.quickNotes.filter((n: { moduleId: string }) => n.moduleId === 'cics'),
+    ...raw.flashcards.filter((c: { moduleId: string }) => c.moduleId === 'cics'),
+    ...raw.mcqs.filter((q: { moduleId: string }) => q.moduleId === 'cics'),
+  ]);
+  assert.equal(/32,767(?:-byte|\s+bytes)/i.test(cicsJson), false, 'CICS COMMAREA max is 32,763 bytes, not 32,767 bytes');
+  assert.equal(/File Utility\s*\(1\.6\)|1\.6\s*\(File Utility\)|1\.6\s+opens File Utility|option 1\.6 opens File/i.test(bundleStr), false, 'Xpediter/CICS File Utility is 5.1/5.2/5.3, not 1.6');
   assert.equal(bundleStr.includes('Xpediter'), true, 'Expected Xpediter coverage across JCL/COBOL/CICS/SCM');
   assert.equal(bundleStr.includes('Site Standards') && bundleStr.includes('Neighborhood') && bundleStr.includes('Forecast'), true, 'Expected BMC Control-M GUI topics');
 
@@ -249,6 +264,14 @@ test('incidentLabs contains exactly 37 verified labs with valid suspect lines an
   const src = fs.readFileSync(labPath, 'utf8');
   assert.equal(/AEIN\s*=\s*NOTFND|with AEIN\b|AEIN\s*\(13/i.test(src), false, 'AEIN must never be mapped to NOTFND (AEIM is NOTFND)');
   assert.equal(/00C900A3/.test(src), false, '00C900A3 is CHECK-pending, not COPY-pending (00C90097)');
+  assert.equal(src.includes('C1G0265W'), false, 'Use SMGR116E instead of C1G0265W in labs');
+  assert.equal(src.includes('COALESCE(MID_NAME, "")'), false, 'SQL string literals use single quotes');
+  assert.equal(/32,767(?:-byte|\s+bytes)/i.test(src), false, 'COMMAREA max in lab-cics-3 is 32,763 bytes');
+
+  const decSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/data/errorDecoder.ts'), 'utf8');
+  const fgSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/data/fieldGuides.ts'), 'utf8');
+  assert.equal(decSrc.includes('C1G0265W') || fgSrc.includes('C1G0265W'), false, 'No C1G0265W in decoder or field guides');
+  assert.equal(/32,767(?:-byte|\s+bytes)/i.test(decSrc), false, 'Decoder AEIV should state 32,763 bytes');
 
   const idMatches = [...src.matchAll(/id:\s*'(lab-[^']+)'/g)].map((m) => m[1]);
   assert.equal(idMatches.length, 37, `Expected 37 labs, got ${idMatches.length}`);

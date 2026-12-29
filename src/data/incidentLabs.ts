@@ -134,39 +134,39 @@ export const INCIDENT_LABS: IncidentLab[] = [
     moduleId: 'jcl',
     level: 'starter',
     timeStamp: '01:40 AM',
-    title: 'GDG Cleanup Step Fails in Conversion',
+    title: 'GDG Cleanup Step Fails with IEF286I / JCL Error',
     severity: 'SEV-2',
-    brief: 'A housekeeping step meant to clear a generation before processing fails immediately with JCL ERROR (IEF653I / disposition incompatibility) before running.',
+    brief: 'A housekeeping step targeting a brand-new (+1) GDG generation fails allocation because DISP=OLD requires an already-existing dataset.',
     artifactLabel: 'JESJCL · CLEANJOB',
     lang: 'jcl',
     code: `//CLEANJOB JOB (OPS),'CLEANUP',CLASS=A,MSGCLASS=X
 //STEP01   EXEC PGM=IEFBR14
 //DELDD    DD DSN=PROD.CUST.DAILY(+1),
-//            DISP=(MOD,DELETE,DELETE),
+//            DISP=(OLD,DELETE,DELETE),
 //            SPACE=(TRK,(1,0)),UNIT=SYSDA`,
     suspectLine: 4,
     suspectPrompt: 'Tap the line violating IBM JCL GDG disposition rules.',
-    suspectHint: 'Can you code DISP=MOD on a brand-new (+1) GDG generation?',
-    suspectExplain: 'Per IBM z/OS MVS JCL Reference, relative generation (+1) designates a new dataset; coding DISP=MOD with (+1) is invalid and fails during JCL Conversion.',
+    suspectHint: 'Can you code DISP=OLD on a non-existent (+1) GDG generation?',
+    suspectExplain: 'Per IBM z/OS MVS JCL Reference, DISP=OLD requires an existing dataset, so (+1) fails allocation (IEF286I / dataset not found). Note: DISP=(MOD,DELETE,DELETE) IS valid on (+1), and IEF653I is just informational symbolic substitution.',
     fixPrompt: 'Select the valid IBM JCL pattern:',
     options: [
       {
-        label: 'Use DISP=(NEW,DELETE,DELETE) for (+1), or delete (0)/(-1) with OLD only per runbook',
-        detail: 'Or omit the cleanup step if (+1) does not yet exist',
+        label: 'Use DISP=(NEW,DELETE,DELETE) for (+1) (or MOD), and reserve OLD strictly for (0)/(-1)',
+        detail: 'NEW is explicit and clearest when allocating a brand-new generation',
         isCorrect: true,
-        feedback: 'Verified! (+1) requires NEW; MOD is only valid for existing non-GDG-plus-one or permanent sequential datasets.',
+        feedback: 'Verified! (+1) requires NEW (or MOD, which z/OS treats as NEW if absent); OLD only works on existing generations like (0) or (-1).',
       },
       {
         label: 'Change PGM=IEFBR14 to PGM=IEBGENER',
         detail: 'Swap utility program',
         isCorrect: false,
-        feedback: 'Fails in Conversion before any program executes—utility choice does not fix invalid GDG DISP.',
+        feedback: 'Allocation fails before any program executes—utility choice does not fix invalid GDG DISP=OLD.',
       },
       {
         label: 'Add COND=(0,EQ) to STEP01',
         detail: 'Skip step conditionally',
         isCorrect: false,
-        feedback: 'JCL syntax errors occur before Execution; STEP01 still fails Conversion.',
+        feedback: 'JCL disposition/allocation checks fail or bypass improperly—fix the DISP instead.',
       },
     ],
     fixSnippetLabel: 'VALID GDG DISPOSITION',
@@ -174,7 +174,7 @@ export const INCIDENT_LABS: IncidentLab[] = [
 //ALLOCDEL DD DSN=PROD.CUST.DAILY(+1),
 //            DISP=(NEW,DELETE,DELETE),
 //            SPACE=(TRK,(1,0)),UNIT=SYSDA`,
-    postMortem: 'Reserve DISP=(MOD,DELETE,DELETE) for non-GDG optional work files; new GDG (+1) references always require DISP=NEW.',
+    postMortem: 'Use explicit DISP=(NEW,CATLG,DELETE) or (NEW,DELETE,DELETE) for (+1). Reserve OLD for existing generations like (0) or (-1).',
   },
   {
     id: 'lab-jcl-4',
@@ -324,13 +324,13 @@ export const INCIDENT_LABS: IncidentLab[] = [
     lang: 'jcl',
     code: `IEF450I PAYCLONE STEP01 - ABEND=S913 U0000 REASON=00000038
 ICH408I USER(SVCPAY2 ) GROUP(PAYGRP  ) NAME(PAY SVC ACCT)
-  PROD.PAY.MASTER.KSDS CL(DATASET ) VOL(SMS042)
+  PROD.PAY.MASTER.FLAT CL(DATASET ) VOL(SMS042)
   INSUFFICIENT ACCESS AUTHORITY
   ACCESS INTENT(UPDATE )  ACCESS ALLOWED(READ   )`,
     suspectLine: 5,
     suspectPrompt: 'Tap the ICH408I line revealing the exact authorization gap.',
     suspectHint: 'Compare ACCESS INTENT vs ACCESS ALLOWED.',
-    suspectExplain: 'S913-38 is a RACF authorization failure: SVCPAY2 only holds READ access on PROD.PAY.MASTER.KSDS, but STEP01 opened it for UPDATE.',
+    suspectExplain: 'S913-38 is a non-VSAM RACF authorization failure (VSAM auth failures report IEC161I 040): SVCPAY2 only holds READ access on PROD.PAY.MASTER.FLAT, but STEP01 opened it for UPDATE.',
     fixPrompt: 'Choose the compliant enterprise remediation:',
     options: [
       {
@@ -355,7 +355,7 @@ ICH408I USER(SVCPAY2 ) GROUP(PAYGRP  ) NAME(PAY SVC ACCT)
     fixSnippetLabel: 'CHECK OPEN INTENT FIRST',
     fixSnippet: `* Read-only step? Change OPEN I-O -> OPEN INPUT
 * Needs write? Submit approved RACF permit:
-  PERMIT 'PROD.PAY.MASTER.KSDS' ID(PAYGRP) ACCESS(UPDATE)`,
+  PERMIT 'PROD.PAY.MASTER.FLAT' ID(PAYGRP) ACCESS(UPDATE)`,
     postMortem: 'ICH408I in JESMSGLG always pinpoints the exact USERID, resource profile, intent, and allowed access for S913 triage.',
   },
   {
@@ -365,7 +365,7 @@ ICH408I USER(SVCPAY2 ) GROUP(PAYGRP  ) NAME(PAY SVC ACCT)
     timeStamp: '05:10 AM',
     title: 'DFSORT Abends with S878 / Out of Space',
     severity: 'SEV-1',
-    brief: 'A 40M-row sort step ran cleanly last week with REGION=32M, then started failing with S878 after adding a wider OUTREC.',
+    brief: 'A 40M-row sort step started failing with S878 under a restrictive REGION=4M after adding a wider OUTREC.',
     artifactLabel: 'JESJCL · BIGSORT',
     lang: 'jcl',
     code: `//BIGSORT  JOB (BI),'EXTRACT',CLASS=A,MSGCLASS=X
@@ -513,7 +513,7 @@ END-IF.`,
     moduleId: 'cobol',
     level: 'starter',
     timeStamp: '02:02 AM',
-    title: 'VSAM Job Fails OPEN with File Status 39',
+    title: 'QSAM Job Fails OPEN with File Status 39',
     severity: 'SEV-2',
     brief: 'A sequential file read ran in QA, then aborted immediately on OPEN INPUT in PROD with FILE STATUS 39.',
     artifactLabel: 'COBOL FD · CUSTOUT (PROD LRECL=120)',
@@ -739,10 +739,10 @@ END-EVALUATE.`,
     fixPrompt: 'Choose the most portable, explicit fix:',
     options: [
       {
-        label: 'Declare PIC 9(4) COMP-5 (or PIC 9(9) COMP) so full binary range is guaranteed',
+        label: 'Declare PIC S9(4) COMP-5 (halfword for CICS LENGTH) or PIC S9(9) COMP-5 for fullword FLENGTH',
         detail: 'Independent of site TRUNC(STD|OPT|BIN) compiler defaults',
         isCorrect: true,
-        feedback: 'Principal-grade fix! COMP-5 guarantees native binary range (2B/4B/8B) without relying on compiler flags.',
+        feedback: 'Principal-grade fix! CICS WRITEQ TS LENGTH requires signed halfword PIC S9(4) COMP-5 (max 32,763); FLENGTH takes fullword S9(9) COMP-5.',
       },
       {
         label: 'Switch to COMP-1 floating point',
@@ -758,9 +758,9 @@ END-EVALUATE.`,
       },
     ],
     fixSnippetLabel: 'TRUNC-PROOF NATIVE BINARY',
-    fixSnippet: `05 WS-MSG-LEN   PIC S9(9) COMP-5.  * Exact fullword binary
-* Or keep 2 bytes with full 0..65535 range:
-05 WS-HALF-LEN  PIC 9(4)  COMP-5.`,
+    fixSnippet: `05 WS-MSG-LEN   PIC S9(4) COMP-5.  * CICS LENGTH halfword (max 32,763)
+* For FLENGTH APIs (e.g., Containers):
+05 WS-FULL-LEN  PIC S9(9) COMP-5.  * Exact fullword binary`,
     postMortem: 'For CICS lengths, file buffers, and system offsets, prefer COMP-5 so TRUNC(STD) vs TRUNC(OPT) vs TRUNC(BIN) can never silently corrupt values.',
   },
 
@@ -787,10 +787,10 @@ END-EVALUATE.`,
     fixPrompt: 'How do you fix this AND prevent future -818s?',
     options: [
       {
-        label: 'Run BIND PACKAGE with matching DBRM and adopt VERSION(AUTO)',
-        detail: 'Matches tokens now and lets old/new versions coexist during rollouts',
+        label: 'Run BIND PACKAGE with matching DBRM and adopt precompiler VERSION(AUTO)',
+        detail: 'Matches tokens now and embeds the precompile timestamp so old/new versions coexist',
         isCorrect: true,
-        feedback: 'Exact! VERSION(AUTO) eliminates deployment timing gaps between load-module promotion and BIND.',
+        feedback: 'Exact! Precompiler/coprocessor option VERSION(AUTO) lets BIND keep side-by-side versions during rollouts.',
       },
       {
         label: 'Add WITH UR to every SELECT statement',
@@ -805,10 +805,11 @@ END-EVALUATE.`,
         feedback: 'RUNSTATS updates optimizer stats; it does not update package consistency tokens.',
       },
     ],
-    fixSnippetLabel: 'VERSION(AUTO) PACKAGE BIND',
-    fixSnippet: `BIND PACKAGE(ACCT_COLL) MEMBER(ACCTUPD) -
+    fixSnippetLabel: 'PRECOMPILE VERSION(AUTO) + PACKAGE BIND',
+    fixSnippet: `/* Set VERSION(AUTO) on precompiler (DSNHPC) / SQL coprocessor! */
+BIND PACKAGE(ACCT_COLL) MEMBER(ACCTUPD) -
      OWNER(DB2ADM) QUALIFIER(PROD) -
-     VERSION(AUTO) VALIDATE(BIND) ACTION(REPLACE)`,
+     VALIDATE(BIND) ACTION(REPLACE)`,
     postMortem: 'Every Db2 precompile stamps a new consistency token—always deploy load module and BIND PACKAGE together via SCM DB2 options.',
   },
   {
@@ -886,7 +887,7 @@ END-EXEC.`,
     fixPrompt: 'Select the cleanest production fix:',
     options: [
       {
-        label: 'Add indicator :WS-MID :WS-MID-IND (PIC S9(4) COMP) or COALESCE(MID_NAME, "")',
+        label: "Add indicator :WS-MID :WS-MID-IND (PIC S9(4) COMP) or COALESCE(MID_NAME, '')",
         detail: 'Check WS-MID-IND < 0 to detect NULL cleanly',
         isCorrect: true,
         feedback: 'Exact! Indicator variables preserve true NULL semantics (distinguishing NULL from blank spaces).',
@@ -1213,25 +1214,26 @@ COMPUTE WS-TOTAL = WS-BAL + WS-FEE-PK.`,
     artifactLabel: 'CICS-COBOL · ORDLIST',
     lang: 'cobol',
     code: `01 WS-ORDER-BUF  PIC X(48000).
+01 WS-ORD-LEN    PIC S9(9) COMP-5 VALUE 48000.
 EXEC CICS LINK PROGRAM('ORDSUMM')
      COMMAREA(WS-ORDER-BUF)
-     LENGTH(48000)
+     LENGTH(WS-ORD-LEN)
      RESP(WS-RESP)
 END-EXEC.`,
-    suspectLine: 3,
-    suspectPrompt: 'Tap the LINK option violating the 32,767-byte CICS ceiling.',
+    suspectLine: 4,
+    suspectPrompt: 'Tap the LINK option violating the 32,763-byte CICS ceiling.',
     suspectHint: 'Which legacy parameter cannot carry 48,000 bytes?',
-    suspectExplain: 'COMMAREA has a hard IBM limit of 32,767 bytes (32 KB). Passing 48,000 bytes triggers LENGERR (EIBRESP=22, abend AEIV).',
+    suspectExplain: 'COMMAREA has a hard IBM limit of 32,763 bytes (32,767 minus 4 reserved bytes). Passing 48,000 bytes triggers LENGERR (EIBRESP=22, RESP2=11, abend AEIV).',
     fixPrompt: 'Choose the modern IBM-recommended architecture:',
     options: [
       {
         label: 'Migrate payload to a Channel & named BIT Container',
         detail: 'No 32 KB limit, clean decoupling, and preserves COMP-3 fields',
         isCorrect: true,
-        feedback: 'Modern CICS standard! Channels & Containers eliminate the 32 KB cap cleanly.',
+        feedback: 'Modern CICS standard! Channels & Containers eliminate the 32,763-byte cap cleanly.',
       },
       {
-        label: 'Change LENGTH(48000) to LENGTH(32767)',
+        label: 'Change LENGTH(WS-ORD-LEN) to LENGTH(32763)',
         detail: 'Truncate the trailing 15 KB of orders',
         isCorrect: false,
         feedback: 'Silently drops customer orders and corrupts summary totals!',
@@ -1354,7 +1356,7 @@ LQ,JOB=PAYDLY05              * Confirm move REQ -> RDY -> ACT`,
     title: 'Control-M Job Fired 2 Hours Early!',
     severity: 'SEV-1',
     brief: 'GLPOST executed on an empty input GDG at 06:00 AM—even though its predecessor GLEXTR does not finish until 08:00 AM!',
-    artifactLabel: 'CONTROL-M · PREDECESSOR ON/DO',
+    artifactLabel: 'CONTROL-M · PREDECESSOR ACTIONS / ON-DO (LEGACY SYNTAX)',
     lang: 'cmd',
     code: `JOB=GLEXTR   FOLDER=FIN_DAILY
   IN COND:  EXT_FILE_READY   ODAT
@@ -1399,15 +1401,15 @@ LQ,JOB=PAYDLY05              * Confirm move REQ -> RDY -> ACT`,
     moduleId: 'scm',
     level: 'starter',
     timeStamp: '02:35 PM',
-    title: 'Endevor CAST Blocked by C1G0265W',
+    title: 'Endevor CAST Blocked by SMGR116E',
     severity: 'SEV-2',
-    brief: 'You finished a bug fix in DEV Stage 1, but CAST fails with out-of-sync warning C1G0265W on element PAYCALC.',
+    brief: 'You finished a bug fix in DEV Stage 1, but CAST fails with out-of-sync error SMGR116E on element PAYCALC.',
     artifactLabel: 'ENDEVOR · CAST REPORT',
     lang: 'cmd',
     code: `PACKAGE: PKG00842   ELEMENT: PAYCALC (TYPE=COBOL)
   DEV  STG1 BASE LEVEL: 01.04  (your edit)
   PROD STG2 CURR LEVEL: 01.05  (hotfix promoted Tuesday!)
-  C1G0265W: SOURCE OUT OF SYNC ALONG MAP`,
+  SMGR116E: SYNCHRONIZATION ERROR DETECTED (VVLL 0105)`,
     suspectLine: 4,
     suspectPrompt: 'Tap the message explaining why Endevor stopped the package.',
     suspectHint: 'Compare your DEV base level with the live PROD level.',
@@ -1434,10 +1436,10 @@ LQ,JOB=PAYDLY05              * Confirm move REQ -> RDY -> ACT`,
       },
     ],
     fixSnippetLabel: 'CLEAN SYNC & MERGE',
-    fixSnippet: `RETRIEVE ELEMENT 'PAYCALC' FROM ENV 'PROD' STAGE 2
+    fixSnippet: `RETRIEVE ELEMENT 'PAYCALC' FROM ENV 'PROD' SYS 'PAY' SUB 'APP' TYPE 'COBOL' STAGE 2
 * Merge DEV changes into 01.05 -> UPDATE -> GENERATE
 * Re-run CAST -> APPROVE -> EXECUTE`,
-    postMortem: 'Treat Endevor sync checks (C1G0265W) as a merge guard preventing silent regression outages.',
+    postMortem: 'Treat Endevor sync errors (SMGR116E/C) as a merge guard preventing silent regression outages. (C1G0265I is just informational.)',
   },
   {
     id: 'lab-scm-2',
@@ -1452,7 +1454,7 @@ LQ,JOB=PAYDLY05              * Confirm move REQ -> RDY -> ACT`,
     code: `PKG #004512  STATUS: DEV -> AUDIT
   COMP: CUSTCPY  (TYPE=CPY)  NEW LENGTH=240 (was 200)
   COMP: CUSTUPD  (TYPE=COB)  RECOMPILED=YES
-  SYNCH07: CUSTBILL / CUSTRPT / CUSTAPI OUT OF SYNC WITH CUSTCPY!`,
+  SYNCH04!: CUSTBILL / CUSTRPT / CUSTAPI COPYBOOK MISMATCH (CUSTCPY)!`,
     suspectLine: 4,
     suspectPrompt: 'Tap the audit warning skipped prior to emergency install.',
     suspectHint: 'Which untouched programs still hold old 200-byte compiled offsets?',
@@ -1752,7 +1754,7 @@ EXIT 0`,
     suspectLine: 3,
     suspectPrompt: 'Tap the EXECIO line leaving the dataset open without closing.',
     suspectHint: 'Which EXECIO keyword flushes buffers and closes INDD?',
-    suspectExplain: 'Omitting FINIS leaves INDD open—and omitting FREE FI(INDD) leaves the DD allocated in the TSO session, triggering IKJ56246I on rerun.',
+    suspectExplain: 'Omitting FINIS leaves INDD open—and omitting FREE FI(INDD) leaves the DDname allocated inside the TSO session, triggering IKJ56246I on subsequent ALLOC. (Cross-job dataset ENQ contention is IKJ56225I.)',
     fixPrompt: 'How do you make the EXEC safely re-runnable?',
     options: [
       {
